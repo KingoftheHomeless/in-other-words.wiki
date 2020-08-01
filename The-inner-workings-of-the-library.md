@@ -129,18 +129,18 @@ With `in-other-words`, _O(n<sup>2</sup>)_ instances are required only over
 the number of _primitive effects_, and not all effects total, like with `mtl`.
 The intention is that the need for users to interpret their own effects
 as primitives is so rare that this becomes a non-issue: `in-other-words`
-already offers a slew of primitive effects with specialized lifting
+offers a slew of primitive effects with specialized lifting
 already done for them, which users may then make use of to gain whatever
 power they need to interpret their own effects.
 
 Since every effect is eventually reformulated in terms of primitive effects
 (or first-order operations), this approach is called
 _reformulation into primitives_. It solves all the problems that `weave` has:
-* An effect carrier may be used as long as its corresponding monad transformer
-is able to lift handlers of every primitive effect *currently in use by the
-program* (and not every primitive effect in existence).
+* Any effect carrier may be used as long as its corresponding monad transformer
+is able to lift handlers of every primitive effect _currently in use by the
+program_ (and not every primitive effect in existence).
 * There are almost no limits to what effects may be expressed; as noted in the
-readme, the only requirement is that every effect must be *representational*
+readme, the only requirement is that every effect must be _representational_
 in the monad parameter.
 * Effects -- whether they are first- or higher-order -- are as easy to interpret
 as for any first-order effect system.
@@ -213,7 +213,7 @@ Although it solves all the problems with `weave`, reformulation into primitives
 does have new issues of its own.
 
 The first is complexity. Unlike first-order effect systems or `weave`-based
-effect systems, *not all interpreters aren't guaranteed to work together*.
+effect systems, _not all interpreters aren't guaranteed to work together_.
 If a primitive effect is used somewhere which some carrier isn't able to thread,
 then it will generate an (unhelpful!) compile-time error.
 There are often various ways to work around such issues when they occur, such as
@@ -261,7 +261,7 @@ Unlike `fused-effects`, that choice was not because of performance reasons --
 rather, it's because the ability to place additional constraints on the carrier
 is very valuable for certain interpreters.
 
-For example, `Control.Effect.BaseControl`'s`baseControlToFinal` makes use of an
+For example, `Control.Effect.BaseControl`'s `baseControlToFinal` makes use of an
 `MonadBaseControl` constraint in order to interpret the `BaseControl` effect.
 That wouldn't be possible if we were operating strictly with free monads.
 Instead, `BaseControl` would have to be interpreted at the very end together
