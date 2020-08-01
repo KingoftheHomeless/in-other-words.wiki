@@ -1,0 +1,304 @@
+# Background
+
+## First-order and higher-order effects
+
+Effect systems typically differentiate between first-order/algebraic effects and higher-order effects.
+
+* Higher-order effects have one or more higher-order actions; actions that take
+computations of the monad as arguments. For example, `Error` has
+[`catch`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Error-Class.html#catchError),
+and `Reader` has [`local`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Reader-Class.html#v:local),
+and `Writer` has [`listen`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Writer-Class.html#v:listen).
+* First-order effects do not have such actions. For example, `State` only has
+[`get`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-State-Class.html#v:get)
+and [`put`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-State-Class.html#v:get)
+(and what can be derived from these).
+* (One of the various definitions of) algebraic effects are higher-order effects
+whose higher-order actions are algebraic, meaning they can be implemented using
+first-order actions. For example,
+[`<|>`](https://hackage.haskell.org/package/base-4.14.0.0/docs/Control-Applicative.html#v:-60--124--62-)
+when used for nondeterministic choice is algebraic, and 
+[`callCC`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Cont-Class.html#v:callCC)
+is algebraic
+(see [Monad Transformers and Modular Algebraic Effects -- what binds them together](https://www.fceia.unr.edu.ar/~mauro/pubs/haskell2019.pdf)).
+
+Any effect system needs to figure out how actions of effects may be lifted
+between the various monad transformers that are used to interpret effects,
+called _effect carriers_.
+In this regard, first-order and algebraic effects are incredibly simple, since
+they all boil down to first-order actions; and there is a silver bullet that
+allows for any monad transformer to lift any first-order action easily: `lift`.
+In this manner, first-order and algebraic effects are the same kinds of effects.
+
+(Non-algebraic) higher-order effects are different. `lift` isn't enough to lift
+[`catch`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Error-Class.html#catchError),
+[`local`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Reader-Class.html#v:local), or
+[`listen`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Writer-Class.html#v:listen). 
+To lift such actions, you need something else. Some effect systems, like
+[`freer-simple`](https://github.com/lexi-lambda/freer-simple),
+don't even bother, since supporting higher-order effects comes at an inevitable
+complexity cost.
+
+## `weave` and its problems
+
+In 2014, Nicholas Wu et. al. published
+[Effect Handlers in Scope](https://www.cs.ox.ac.uk/people/nicolas.wu/papers/Scope.pdf),
+which details an abstraction that may be used to implement higher-order effects.
+This abstraction, which I call the `weave` abstraction for lack of a better name,
+demands that every effect supports an operation called `weave`.
+Roughly, `weave` allows for _threading statefulness_ through every action of
+the effect, as long as that state can be represented through a functor.
+
+Most monad transformers have the ability to generically lift actions
+of any effect that supports `weave`; and thus, `local`, `listen`, `catch` are
+all made possible! Each of these have a corresponding implementation of `weave`,
+and so they may be lifted generically. Because of the power `weave` provides,
+both [`polysemy`](https://github.com/polysemy-research/polysemy),
+and [`fused-effects`](https://github.com/fused-effects/fused-effects) are built
+around it.
+
+But `weave` is not a silver bullet. It has three serious issues which severely
+impacts the libraries that make use of it:
+
+### Not all monad transformers can make sensible use of `weave`
+
+Some effect carriers rely on monad transformers whose statefulness can't be
+represented by a functor, and thus can't be used within the effect system.
+Notably, some effects that are possible under a strictly first-order
+effect system become problematic in effect systems built around `weave`!
+
+Nondeterminism, coroutines, and continuations all have monad transformers that
+can't use `weave` in a sensible fashion. Because of that, there isn't any
+good way to interpret such effects. Both `polysemy` and `fused-effects` have
+a `NonDet` effect, and [both libraries have the same semantic issue
+in the interpreter for `NonDet` stemming from a misuse of `weave`.](https://github.com/polysemy-research/polysemy/issues/246)
+There is no way to fix this issue without abandoning `weave` entirely.
+
+### Not all effects can implement `weave`
+
+You can't implement `weave` for `pass`, or for `async`-`await` style
+concurrency, or for `generalBracket`. `polysemy` extends upon `weave` with
+additional features that makes it possible to partially support these effects
+(`pass` is unproblematic, but `generalBracket` and `async`-`await` isn't.)
+`fused-effects` don't make these extensions, and thus (currently) can't
+support these effects at all.
+
+### `weave` requires clunky, intimidating boilerplate from the user
+
+Consider `fused-effects`' [`runInterpret`](https://hackage.haskell.org/package/fused-effects-1.1.0.0/docs/Control-Carrier-Interpret.html#v:runInterpret) and `polysemy`'s [`interpretH`](https://hackage.haskell.org/package/polysemy-1.3.0.0/docs/Polysemy.html#v:interpretH)
+and corresponding [`Tactical`](https://hackage.haskell.org/package/polysemy-1.3.0.0/docs/Polysemy.html#t:Tactical)
+environment; both of these involve non-trivial boilerplate which -- even when you get used to it -- can feel clunky to
+manage.
+That boilerplate amounts to an implementation of `weave` for the interpreted
+effect: it's necessary since every effect needs to implement `weave`.
+
+First-order effects can implement `weave` trivially, so this issue
+amounts to making higher-order effects more intimidating and clunky
+to define for the user than they need to be.
+
+# Reformulation into Primitives
+## Description
+`in-other-words` was born out of the author's frustrations with `weave` as a
+manager of `polyemy`. In order to support higher-order effects,
+`in-other-words` takes a different approach with none of the problems of
+`weave`.
+
+`in-other-words` doesn't assume that there is some silver bullet for
+higher-order effects: that there is some universal mechanism to lift their handlers
+generically such that every effect may live happily together with every 
+possible combination of effect carriers. Instead, `in-other-words` takes
+an approach more like the one `mtl` uses:
+higher-order effects need to be lifted on a carrier-by-carrier basis.
+
+The issue with this approach is the infamous _O(n<sup>2</sup>)_ instances problem, where
+_n<sup>2</sup>_ instances are necessary over _n_ effects. `in-other-words` solves this by
+splitting effects into _derived_ and _primitive_ effects.
+
+Primitive effects are higher-order effects interpreted such that
+their handlers can't be lifted generically using `lift`. Such handlers
+need to be lifted on a carrier-by-carrier basis.
+
+Derived effects, however, are effects that are interpreted such that the
+handler is described wholly in terms of first-order operations, and/or
+_actions of other effects_. Such handlers _can_ be lifted generically,
+since they only use operations that can be lifted using `lift`,
+and/or effects that have already had any specialized lifting necessary defined
+for them.
+
+With `in-other-words`, _O(n<sup>2</sup>)_ instances are required only over
+the number of _primitive effects_, and not all effects total, like with `mtl`.
+The intention is that the need for users to interpret their own effects
+as primitives is so rare that this becomes a non-issue: `in-other-words`
+already offers a slew of primitive effects with specialized lifting
+already done for them, which users may then make use of to gain whatever
+power they need to interpret their own effects.
+
+Since every effect is eventually reformulated in terms of primitive effects
+(or first-order operations), this approach is called
+_reformulation into primitives_. It solves all the problems that `weave` has:
+* An effect carrier may be used as long as its corresponding monad transformer
+is able to lift handlers of every primitive effect *currently in use by the
+program* (and not every primitive effect in existence).
+* There are almost no limits to what effects may be expressed; as noted in the
+readme, the only requirement is that every effect must be *representational*
+in the monad parameter.
+* Effects -- whether they are first- or higher-order -- are as easy to interpret
+as for any first-order effect system.
+
+The approach is also the origin of `in-other-words`' name, since it's built
+around describing effects in terms of other effects.
+
+## Implementation
+The `class Monad m => Carrier m` is the underlying mechanism with which effects
+are interpreted.
+It has two associated types: the list of derived effects `Derivs m`, and the
+list of primitive effects `Prims m`.
+The two minimal methods of `Carrier` are as follows:
+
+* ```haskell
+  algPrims :: Union (Prims m) m a -> m a
+  ```
+  This is a handler over the union of `m`:s primitive effects. Note that if any
+monad transformer `t` want to lift the carrier `m`, then it also needs to
+implement `Union (Prims m) (t m) a -> t m`, given only `m`'s `algPrims`. This is
+why specialized lifting is needed for primitive effects.
+
+* ```haskell
+  reformulate :: Monad z
+            => (forall x. m x -> z x)
+            -> (forall x. Union (Prims m) z x -> z x)
+            -> Union (Derivs m) z a -> z a
+  ```
+  `reformulate` describes how the derived effects are formulated in terms of the
+primitive effects: given *any* monad `z` such that `z` lifts `m` (which is what
+`forall x. m x -> z x` corresponds to), and a `z`-handler over the primitive
+effects of `z`, then `reformulate` gives a handler over the derived effects.
+This can be used to give a `m`-based handler for the derived effects of `m`
+-- `reformulate id algPrims :: Union (Derivs m) m a -> m a` -- but it
+generalizes to any monad transformer that lifts `m` as well as `algPrims`:
+  ```haskell
+  reformulate lift (liftAlgPrims (algPrims @m))
+    :: MonadTrans t => Union (Derivs m) (t m) a -> t m a
+  ```
+
+Of course, `liftAlgPrims` doesn't exist for any arbitrary `MonadTrans t`
+and `Prims m`. As mentioned, handlers of primitive effects need to lifted on a
+carrier-by-carrier basis. The ability of a monad transformer to lift handlers of
+an effect is called *threading* that effect, and has the corresponding
+class `ThreadsEff`:
+```haskell
+class ThreadsEff e t where
+  threadEff :: Monad m
+            => (forall x. e m x -> m x)
+            -> e (t m) a -> t m a
+```
+This is used by the `Threads t (p :: [Effect])` class, with pre-defined instances
+that stich together `ThreadsEff` instances of `t` in order to thread every effect
+of `p`. This gives you:
+```haskell
+thread :: (Threads t p, Monad m)
+       => (forall x. Union p m x -> m x)
+       -> Union p (t m) a -> t m a
+```
+So a monad transformer `t` may lift `algPrims` of a `Carrier m` if
+`Threads t (Prims m)` is satisfied.
+
+This forms the basis of *threading constraints*, which are emitted by various
+interpreters within the library. These are constraints that the carrier the
+interpreter makes use of is able to thread all the primitive effects currently
+in use.
+
+## Issues
+Although it solves all the problems with `weave`, reformulation into primitives
+does have new issues of its own.
+
+The first is complexity. Unlike first-order effect systems or `weave`-based
+effect systems, *not all interpreters aren't guaranteed to work together*.
+If a primitive effect is used somewhere which some carrier isn't able to thread,
+then it will generate an (unhelpful!) compile-time error.
+There are often various ways to work around such issues when they occur, such as
+changing the order of interpreters, switching what interpreters are used for
+their respective effects such that they may be used together, or dividing
+interpretation such that the effects with conflicting interpreters are never
+used together -- but it can be difficult to figure out how to solve it.
+
+This issue is partially addressed by extensive documentation together with this
+wiki, but it can't be properly addressed without a much more powerful API for
+custom error messages.
+
+
+The second issue is using interpreters inside of application code.
+Certain interpreters are problematic in that context:
+for example, if you want to have statefulness only inside of a local region
+in application code, then you may want to use `runState` or `stateToIO` to
+that end.
+However, `runState` emits a threading constraint, which needs to be propagated
+throughout the application, and may eventually turn out to not be satisfiable
+because of a particular primitive effect being in use.
+`stateToIO` requires `Embed IO`, which is typically an effect you do not want
+to expose in application code, as `Embed IO` gives power that may be abused,
+and makes the program impossible to test in a pure manner.
+
+In general, the problem is that interpreters are decided on-site in application
+code: there is no system for abstract effect handlers which application code
+may make use of and whose implementation can be decided later down the line.
+
+This issue should at least be possible to mitigate, and
+merits further investigation to see how it may be addressed.
+A system for abstract effect handlers was actually developed together
+with the rest of the library, but was ultimately not included due to its
+complexity and all-around ugliness.
+
+At the moment, the hope is that problematic interpreters are very rarely needed
+within application code -- and when they are, the hope is that you're
+able to use the pure interpreters that emit threading constraints without
+those threading constraints rejecting some primitive effect later down the road.
+
+# Carrier Class vs. Free Monad
+Like `fused-effects`, and unlike `polysemy` and `freer-simple`, `in-other-words`
+mechanisms make use of a class of effect carriers rather than a free monad.
+Unlike `fused-effects`, that choice was not because of performance reasons --
+rather, it's because the ability to place additional constraints on the carrier
+is very valuable for certain interpreters.
+
+For example, `Control.Effect.BaseControl`'s`baseControlToFinal` makes use of an
+`MonadBaseControl` constraint in order to interpret the `BaseControl` effect.
+That wouldn't be possible if we were operating strictly with free monads.
+Instead, `BaseControl` would have to be interpreted at the very end together
+with `runM`; but since `BaseControl` is a primitive effect, its interpretation
+would have to be seperate from `runM` so it doesn't cause issues when it's not
+needed, so you'd have `runM` and `runMBaseControl`. You'd need to do the same
+thing with every primitive effect that somehow relies on the final monad,
+so you'd also have `runMUnlift`, `runMRegional`, `runMFix` etc. together with
+combinations thereof! It'd be a horrible mess. Having access to the underlying
+monad so we may place constraints on it fixes all that.
+
+In addition, interpretation wouldn't have as nice of a story using free
+monads. You want to operate on a free monad inside of the handler,
+just like everywhere else -- but since handlers need to be able to operate on
+any monad able to implement the same effects as the ones currently in scope,
+that becomes problematic. You need some way to offer a free monad the user
+can use effects of, but not interpret effects of.
+This does have a straight-forward, but not very pretty, solution: add a new
+opaque effect inside of the handler which the user cannot interact with in any
+way -- and thus can't interpret.
+
+# What about `eff`?
+So far, I've only mentioned how `in-other-words` compares to `freer-simple`,
+`polysemy`, and `fused-effects`. What about `eff`?
+
+The truth is that I don't know enough about `eff` to talk about it proper, but
+from what I can tell, it uses an approach which effectively puts it at the same
+level of power as first-order effect libraries when it comes to what effects
+it may express. It does feature higher-order effects, with actions such as 
+`local`, `listen`, `catch`, and `censor` -- [but I suspect that their
+implementations have semantic issues due to the limitations of the library.](https://github.com/hasura/eff/issues/12)
+It should be noted, however, that `eff` is a work-in-progress, and Alexis is
+committed to expanding on it; so even if my suspicions are correct, there could
+be solutions that would address these issues.
+
+When it comes to performance, `in-other-words` could never beat `eff`.
+Although it may be possible that some subset of effects `in-other-words` offer
+could be adapted such that the everything can ride on top of the
+delimited continuation primops and IO that `eff` makes use of,
+I seriously doubt `in-other-words` in its entirety could.
