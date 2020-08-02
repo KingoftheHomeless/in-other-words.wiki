@@ -55,7 +55,7 @@ In this manner, first-order and algebraic effects are the same kinds of effects.
 [`catch`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Error-Class.html#catchError),
 [`local`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Reader-Class.html#v:local), or
 [`listen`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Writer-Class.html#v:listen). 
-To lift such actions, you need something else. Some effect systems, like
+Something else is needed to lift such actions. Some effect systems, like
 [`freer-simple`](https://github.com/lexi-lambda/freer-simple),
 don't even bother, since supporting higher-order effects comes at an inevitable
 complexity cost.
@@ -121,33 +121,30 @@ to define for the user than they need to be.
 
 # Reformulation into Primitives
 ## Description
-`in-other-words` was born out of the author's frustrations with `weave` as a
-manager of `polyemy`. In order to support higher-order effects,
-`in-other-words` takes a different approach with none of the problems of
-`weave`.
+`in-other-words` was developed in order to show-case a new approach to support
+higher-order effects with none of the problems of `weave`.
 
-`in-other-words` doesn't assume that there is some silver bullet for
-higher-order effects: that there is some universal mechanism to lift their handlers
-generically such that every effect may live happily together with every 
-possible combination of effect carriers. Instead, `in-other-words` takes
-an approach more like the one `mtl` uses:
+`in-other-words` doesn't make use of a singular mechanism similar to `weave` which
+would be able to generically lift handlers of higher-order effects: you can't have such
+a mechanism and still be able to express every effect. 
+Instead, `in-other-words` an approach more in line to the one `mtl` uses:
 higher-order effects need to be lifted on a carrier-by-carrier basis.
 
-The issue with this approach is the infamous _O(n<sup>2</sup>)_ instances problem, where
-_O(n<sup>2</sup>)_ instances are necessary over _n_ effects in order for every
+The issue with this approach is the infamous _O(n<sup>2</sup>)_ instances problem: _O(n<sup>2</sup>)_ instances are necessary over _n_ effects in order for every
 effect carrier to lift handlers of every effect. `in-other-words` solves this by
 splitting effects into _derived_ and _primitive_ effects.
 
 Primitive effects are higher-order effects interpreted such that
-their handlers can't be lifted generically using `lift`. Such handlers
+their handlers both aren't expressed in terms of other effects,
+and can't be lifted generically using `lift`. Such handlers
 need to be lifted on a carrier-by-carrier basis.
 
-Derived effects, however, are effects that are interpreted such that the
-handler is described wholly in terms of first-order operations, and/or
-_actions of other effects_. Such handlers _can_ be lifted generically,
-since they only use operations that can be lifted using `lift`,
-and/or effects that have already had any specialized lifting necessary defined
-for them.
+Derived effects, however, are effects --- first- or higher-order --
+that are interpreted such that the handler is described wholly in terms
+of first-order operations, and/or actions of other effects.
+Such handlers _can_ be lifted generically, since they only use operations
+that can be lifted using `lift`, and/or actions of effects that have
+already had any specialized lifting necessary defined for them.
 
 With `in-other-words`, _O(n<sup>2</sup>)_ instances are required only over
 the number of _primitive effects_, and not all effects total like with `mtl`.
@@ -195,8 +192,8 @@ why specialized lifting is needed for primitive effects.
   ```
   `reformulate` describes how the derived effects are formulated in terms of the
 primitive effects: given *any* monad `z` such that `z` lifts `m` (which is what
-`forall x. m x -> z x` corresponds to), and a `z`-handler over the primitive
-effects of `z`, then `reformulate` gives a handler over the derived effects.
+`forall x. m x -> z x` corresponds to), and a `z`-based handler over the primitive
+effects of `z`, then `reformulate` gives a `z`-based handler over the derived effects.
 This can be used to give a `m`-based handler for the derived effects of `m`
 -- `reformulate id algPrims :: Union (Derivs m) m a -> m a` -- but it
 generalizes to any monad transformer that lifts `m` as well as `algPrims`:
@@ -268,7 +265,8 @@ code: there is no system for abstract effect handlers which application code
 may make use of and whose implementation can be decided later down the line.
 
 Although this issue does present a problem, it has a very nice workaround
-in the form of [_split interpretation_](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation).
+in the form of [_split interpretation_](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation). However, it still merits further
+investigation about if there's something more that can be done about it.
 A system for abstract effect handlers was actually developed together
 with the rest of the library, but was ultimately not included due to its
 complexity and all-around ugliness.
@@ -277,7 +275,7 @@ At the moment, the hope is that problematic interpreters are very rarely needed
 within application code -- and when they are, the hope is that split interpretation
 can be used as a work-around -- and if not, the hope is that you're able to use the pure
 interpreters that emit threading constraints without those threading constraints
-rejecting some primitive effect later down the road.
+rejecting some primitive effect later down the road .
 
 # Carrier Class vs. Free Monad
 Like `fused-effects`, and unlike `polysemy` and `freer-simple`, `in-other-words`
