@@ -1,3 +1,23 @@
+- [Background][]
+  - [First-order and higher-order effects][]
+  - [`weave` and its problems][]
+- [Reformulation into Primitives][]
+  - [Description][]
+  - [Implementation][]
+  - [Issues][]
+- [Carrier Class vs. Free Monad][]
+- [What about `eff`?][]
+
+[Background]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#background
+[First-order and higher-order effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#first-order-and-higher-order-effects
+[`weave` and its problems]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#weave-and-its-problems
+[Reformulation into Primitives]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#reformulation-into-primitives
+[Description]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#description
+[Implementation]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#implementation
+[Issues]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#issues
+[Carrier Class vs. Free Monad]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#issues
+[What about `eff`?]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#what-about-eff
+
 # Background
 
 ## First-order and higher-order effects
@@ -27,7 +47,8 @@ between the various monad transformers that are used to interpret effects,
 called _effect carriers_.
 In this regard, first-order and algebraic effects are incredibly simple, since
 they all boil down to first-order actions; and there is a silver bullet that
-allows for any monad transformer to lift any first-order action easily: `lift`.
+allows for any monad transformer to lift any first-order action easily:
+[`lift`](https://hackage.haskell.org/package/transformers-0.5.6.2/docs/Control-Monad-Trans-Class.html#v:lift).
 In this manner, first-order and algebraic effects are the same kinds of effects.
 
 (Non-algebraic) higher-order effects are different. `lift` isn't enough to lift
@@ -51,9 +72,9 @@ the effect, as long as that state can be represented through a functor.
 
 Most monad transformers have the ability to generically lift actions
 of any effect that supports `weave`; and thus, `local`, `listen`, `catch` are
-all made possible! Each of these have a corresponding implementation of `weave`,
+all made possible! Each of these have a corresponding implementation of `weave`
 and so they may be lifted generically. Because of the power `weave` provides,
-both [`polysemy`](https://github.com/polysemy-research/polysemy),
+both [`polysemy`](https://github.com/polysemy-research/polysemy)
 and [`fused-effects`](https://github.com/fused-effects/fused-effects) are built
 around it.
 
@@ -76,10 +97,12 @@ There is no way to fix this issue without abandoning `weave` entirely.
 
 ### Not all effects can implement `weave`
 
-You can't implement `weave` for `pass`, or for `async`-`await` style
-concurrency, or for `generalBracket`. `polysemy` extends upon `weave` with
-additional features that makes it possible to partially support these effects
-(`pass` is unproblematic, but `generalBracket` and `async`-`await` isn't.)
+You can't implement `weave` for [`pass`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Writer-Class.html#v:pass),
+or for `async`-`await` style concurrency, or for
+[`generalBracket`](https://hackage.haskell.org/package/exceptions-0.10.4/docs/Control-Monad-Catch.html#v:generalBracket).
+`polysemy` extends upon `weave` with additional features that makes it possible to
+partially support these effects. Both `pass` and `generalBracket` are unproblematic,
+(although `polysemy` doesn't currently implement `generalBracket`), but `async`-`await` isn't.
 `fused-effects` don't make these extensions, and thus (currently) can't
 support these effects at all.
 
@@ -92,8 +115,8 @@ manage.
 That boilerplate amounts to an implementation of `weave` for the interpreted
 effect: it's necessary since every effect needs to implement `weave`.
 
-First-order effects can implement `weave` trivially, so this issue
-amounts to making higher-order effects more intimidating and clunky
+First-order effects can implement `weave` trivially, so the practical implications
+of this issue is that it makes higher-order effects more intimidating and clunky
 to define for the user than they need to be.
 
 # Reformulation into Primitives
@@ -111,7 +134,8 @@ an approach more like the one `mtl` uses:
 higher-order effects need to be lifted on a carrier-by-carrier basis.
 
 The issue with this approach is the infamous _O(n<sup>2</sup>)_ instances problem, where
-_n<sup>2</sup>_ instances are necessary over _n_ effects. `in-other-words` solves this by
+_O(n<sup>2</sup>)_ instances are necessary over _n_ effects in order for every
+effect carrier to lift handlers of every effect. `in-other-words` solves this by
 splitting effects into _derived_ and _primitive_ effects.
 
 Primitive effects are higher-order effects interpreted such that
@@ -126,7 +150,7 @@ and/or effects that have already had any specialized lifting necessary defined
 for them.
 
 With `in-other-words`, _O(n<sup>2</sup>)_ instances are required only over
-the number of _primitive effects_, and not all effects total, like with `mtl`.
+the number of _primitive effects_, and not all effects total like with `mtl`.
 The intention is that the need for users to interpret their own effects
 as primitives is so rare that this becomes a non-issue: `in-other-words`
 offers a slew of primitive effects with specialized lifting
@@ -193,7 +217,7 @@ class ThreadsEff e t where
             -> e (t m) a -> t m a
 ```
 This is used by the `Threads t (p :: [Effect])` class, with pre-defined instances
-that stich together `ThreadsEff` instances of `t` in order to thread every effect
+that stitch together `ThreadsEff` instances of `t` in order to thread every effect
 of `p`. This gives you:
 ```haskell
 thread :: (Threads t p, Monad m)
@@ -218,14 +242,14 @@ If a primitive effect is used somewhere which some carrier isn't able to thread,
 then it will generate an (unhelpful!) compile-time error.
 There are often various ways to work around such issues when they occur, such as
 changing the order of interpreters, switching what interpreters are used for
-their respective effects such that they may be used together, or dividing
-interpretation such that the effects with conflicting interpreters are never
-used together -- but it can be difficult to figure out how to solve it.
+their respective effects such that they may be used together, or
+separating the uses of the incompatible effects using
+[split interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation)
+-- but it can be difficult to figure out how to solve it.
 
 This issue is partially addressed by extensive documentation together with this
 wiki, but it can't be properly addressed without a much more powerful API for
 custom error messages.
-
 
 The second issue is using interpreters inside of application code.
 Certain interpreters are problematic in that context:
@@ -243,16 +267,17 @@ In general, the problem is that interpreters are decided on-site in application
 code: there is no system for abstract effect handlers which application code
 may make use of and whose implementation can be decided later down the line.
 
-This issue should at least be possible to mitigate, and
-merits further investigation to see how it may be addressed.
+Although this issue does present a problem, it has a very nice workaround
+in the form of [_split interpretation_](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation).
 A system for abstract effect handlers was actually developed together
 with the rest of the library, but was ultimately not included due to its
 complexity and all-around ugliness.
 
 At the moment, the hope is that problematic interpreters are very rarely needed
-within application code -- and when they are, the hope is that you're
-able to use the pure interpreters that emit threading constraints without
-those threading constraints rejecting some primitive effect later down the road.
+within application code -- and when they are, the hope is that split interpretation
+can be used as a work-around -- and if not, the hope is that you're able to use the pure
+interpreters that emit threading constraints without those threading constraints
+rejecting some primitive effect later down the road.
 
 # Carrier Class vs. Free Monad
 Like `fused-effects`, and unlike `polysemy` and `freer-simple`, `in-other-words`
@@ -261,17 +286,19 @@ Unlike `fused-effects`, that choice was not because of performance reasons --
 rather, it's because the ability to place additional constraints on the carrier
 is very valuable for certain interpreters.
 
-For example, `Control.Effect.BaseControl`'s `baseControlToFinal` makes use of an
+For example, `Control.Effect.BaseControl`'s `baseControlToFinal` makes use of a
 `MonadBaseControl` constraint in order to interpret the `BaseControl` effect.
 That wouldn't be possible if we were operating strictly with free monads.
 Instead, `BaseControl` would have to be interpreted at the very end together
 with `runM`; but since `BaseControl` is a primitive effect, its interpretation
-would have to be seperate from `runM` so it doesn't cause issues when it's not
+would have to be separate from `runM` so it doesn't cause issues when it's not
 needed, so you'd have `runM` and `runMBaseControl`. You'd need to do the same
 thing with every primitive effect that somehow relies on the final monad,
 so you'd also have `runMUnlift`, `runMRegional`, `runMFix` etc. together with
 combinations thereof! It'd be a horrible mess. Having access to the underlying
-monad so we may place constraints on it fixes all that.
+monad so we may place constraints on it fixes all that, and makes 
+[split interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation)
+more powerful to boot.
 
 In addition, interpretation wouldn't have as nice of a story using free
 monads. You want to operate on a free monad inside of the handler,
@@ -285,7 +312,7 @@ way -- and thus can't interpret.
 
 # What about `eff`?
 So far, I've only mentioned how `in-other-words` compares to `freer-simple`,
-`polysemy`, and `fused-effects`. What about `eff`?
+`polysemy`, and `fused-effects`. What about [`eff`](https://github.com/hasura/eff)?
 
 The truth is that I don't know enough about `eff` to talk about it proper, but
 from what I can tell, it uses an approach which effectively puts it at the same
