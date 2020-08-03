@@ -55,7 +55,7 @@ Because of this, `in-other-words` makes use of `interpretViaHandler` for its int
 
 **For inexperienced users or users where performance is secondary, then `interpretSimple` is typically the better choice.**
 
-The reason why `interpret` gets to be called `interpret` (instead of having `interpretSimple` be called `inteprret` and `interpret` be called, say, `interpretFast`)` is the hope that [quick look impredicativity](https://github.com/ghc-proposals/ghc-proposals/blob/master/proposals/0274-quick-look-impredicativity.rst) will solve the issues with `interpret`, at which point it may become the go-to instead of `interpretSimple`.
+The reason why `interpret` gets to be called `interpret` (instead of having `interpretSimple` be called `inteprret` and `interpret` be called, say, `interpretFast`) is the hope that [quick look impredicativity](https://github.com/ghc-proposals/ghc-proposals/blob/master/proposals/0274-quick-look-impredicativity.rst) will solve the issues with `interpret`, at which point it may become the go-to instead of `interpretSimple`.
 
 # Primitive effects
 
