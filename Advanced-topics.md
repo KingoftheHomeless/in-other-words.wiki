@@ -3,6 +3,7 @@
 - [Local and Global State Semantics][]
 - [Split Interpretation][]
   - [Separating incompatible effects][]
+    - [Removing unnecessary primitive effects][] 
   - [Abstract effect interpretation][]
 - [The Various Ways To Interpret Effects][]
 - [Primitive Effects][]
@@ -20,6 +21,7 @@
 [`CompositionC`]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#compositionc
 [Split Interpretation]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation
 [Separating incompatible effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#separating-incompatible-effects
+[Removing unnecessary primitive effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#removing-unnecessary-primitive-effects
 [Abstract effect interpretation]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#abstract-effect-interpretation
 [The Various Ways To Interpret Effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#the-various-ways-to-interpret-effects
 [Primitive Effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#primitive-effects
@@ -112,6 +114,26 @@ Note that this doesn't work if `doSomeConcStuff` were higher-order, because then
 there'd be no way to guarantee that `mainProgram` wouldn't smuggle in a computation to `doSomeConcStuff`
 that would do some `Cont` nastiness -- which `Conc` can't play nicely with.
 
+### Removing unnecessary primitive effects
+This trick is easily adaptable to already existing effects which can let you get rid of primitive effects. Say you already have the following:
+
+```haskell
+data DoBracketStuff m a where
+  DoBracketStuff :: String -> DoBracketStuff m Int
+
+doBracketStuffImplementation :: Eff Bracket m => String -> m Int
+
+doBracketStuffToBracket :: Eff Bracket m => SimpleInterpreterFor DoBracketStuff m
+doBracketStuffToBracket = interpretSimple $ \case
+  DoBracketStuff str -> doBracketStuffImplementation str
+```
+If `Bracket` is going to be interpreted using `bracketToIO` (or `runBracketLocally`) down the line, then that will incur `Bracket` as a primitive effect, even though you're only using it for the implementation of a first-order effect. By applying split interpretation and doing `bracketToIO` inside the handler of `DoBracketStuff`, you can get rid of `Bracket` as a primitive effect for the rest of the program. 
+```haskell
+doBracketStuffToIO :: (Carrier m, MonadMask m) => SimpleInterpreterFor DoBracketStuff m
+doBracketStuffToIO = interpretSimple $ \case
+  DoBracketStuff str -> liftBase $ bracketToIO $ doBracketStuffImplementation str
+```
+
 ## Abstract effect interpretation
 One of the largest issues with `in-other-words` is the problematic nature of using interpreters that emit threading constraints inside of application code. Fortunately, split interpretation makes this much less of an issue than it could be.
 
@@ -181,7 +203,7 @@ main =
   $ mainProgam
 ```
 
-Note that unlike the example shown in the previous section, these interpretations don't make use of `liftBase`, meaning `DoLocalStateStuff` could be higher-order if it needs to be (using `lift` in the interpretation as necessary). This doesn't work for all effects, however: `errorToIO` has a `MonadCatch` constraint, so if we, say, instead had `DoLocalErrorStuff` and wanted `doLocalErrorStuffToIO`, then it _would_ need to use `liftBase`, so `DoLocalErrorStuff` better not be higher-order.
+Note that unlike the other examples, these interpretations don't make use of `liftBase`, meaning `DoLocalStateStuff` could be higher-order if it needs to be (using `lift` in the interpretation as necessary). This doesn't work for all effects, however: `errorToIO` has a `MonadCatch` constraint, so if we, say, instead had `DoLocalErrorStuff` and wanted `doLocalErrorStuffToIO`, then it _would_ need to use `liftBase`, so `DoLocalErrorStuff` better not be higher-order.
 
 Split interpretation can be used to solve both the problems of incompatible effects and local interpretations simultaneously. `NonDet` is another effect which can't gel with `Conc`, but if you only need it within a region, you can do this:
 
