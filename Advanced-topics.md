@@ -1,5 +1,6 @@
 - [Effect Reinterpretation][]
   - [`CompositionC`][]
+- [Local and Global State Semantics][]
 - [Split Interpretation][]
   - [Separating incompatible effects][]
   - [Abstract effect interpretation][]
@@ -15,6 +16,7 @@
   - [With novel monad transformers][]
 
 [Effect Reinterpretation]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#effect-reinterpretation
+[Local and Global State Semantics]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#local-and-global-state-semantics
 [`CompositionC`]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#compositionc
 [Split Interpretation]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation
 [Separating incompatible effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#separating-incompatible-effects
@@ -33,6 +35,8 @@
 # Effect Reinterpretation
 
 ## `CompositionC`
+
+# Local and Global State Semantics
 
 # Split Interpretation
 Split interpretation is a trick that allows to side-step the most serious problems you may run into when using interpreters. Split interpretation is called such because it relies on splitting the interpretation stack into multiple branches.
