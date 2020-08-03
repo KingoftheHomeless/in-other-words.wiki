@@ -35,10 +35,189 @@
 ## `CompositionC`
 
 # Split Interpretation
+Split interpretation is a trick that allows to side-step the most serious problems you may run into when using interpreters. Split interpretation is called such because it relies on splitting the interpretation stack into multiple branches.
 
 ## Separating incompatible effects
 
+Let's say you have the following pieces of the program:
+
+```haskell
+doSomeConcStuff :: Effs '[Ask GlobalConfig, Conc] m
+                => String -> m Bool
+
+mainProgram :: Effs '[Ask GlobalConfig, Cont] m
+            => m String
+```
+and you need to make use of `doSomeConcStuff` inside `mainProgram`. The easy way to do this is to extend `mainProgram`'s `Effs` with `Conc` so that it may call `doSomeConcStuff`, but there's a problem with that approach: there is no combination of interpreters for `Conc` and `Cont` that can be used together. They're essentially incompatible effects. This wouldn't compile:
+```haskell
+main :: IO String
+main =
+    runM @IO
+  $ runAskConst globalConfig
+  $ concToIO
+  $ runCont
+  $ mainProgam
+```
+
+You don't need to make use of `Cont` in `doSomeConcStuff`, and you don't need `Conc` in `mainProgram` except for `doSomeConcStuff`, so the two effects will never interact; and yet, `in-other-words` won't allow it because you can't prove that.
+
+Split interpretation provides you with a way to do just that. The trick is to create an effect for `doSomeConcStuff`, and use that in `mainProgram`:
+
+```haskell
+data DoSomeConcStuff :: Effect where
+  DoSomeConcStuff :: String -> DoSomeConcStuff m Bool
+
+doSomeConcStuff :: Eff DoSomeConcStuff m => String -> m Bool
+doSomeConcStuff str = send (DoSomeConcStuff str)
+
+doSomeConcStuffImplementation
+  :: Effs '[Ask GlobalConfig, Conc] m
+  => String -> m Bool
+
+mainProgram :: Effs
+                '[ Input GlobalConfig
+                 , Cont
+                 , DoSomeConcStuff
+                 ] m
+            => m String
+```
+
+And now, during interpretation, you can interpret `DoSomeConcStuff` in terms of `doSomeConcStuffImplementation`, by using `concToIO` inside of the handler! In order to be able to do that, you need to have access to `m` -- because of `concToIO`'s `MonadBaseControlPure`'s constraint -- but fortunately, `EffHandler`s have the ability to lift values `m` into the hidden carrier inside of the effect handler using `liftBase`.
+```haskell
+runDoSomeConcStuff
+  :: ( Eff (Ask GlobalConfig) m
+     , MonadBaseControlPure m
+     )
+  => SimpleInterpreterFor DoSomeConcStuff m
+runDoSomeConcStuff = interpretSimple $ \case
+  DoSomeConcStuff str -> liftBase $ concToIO $ doSomeConcStuffImplementation str
+
+main :: IO String
+main =
+    runM @IO
+  $ runAskConst globalConfig
+  $ runDoSomeConcStuff -- Important to place this after runCont
+  $ runCont
+  $ mainProgam
+```
+This way, you can make use of both `Cont` and `Conc` in the same program -- even though they're incompatible -- by
+splitting interpretation such that they're never used together.
+
+Note that this doesn't work if `doSomeConcStuff` were higher-order, because then you wouldn't be able to interpret
+`DoSomeConcStuff` through using `liftBase`. This makes sense, because if `doSomeConcStuff` were higher-order, then
+there'd be no way to guarantee that `mainProgram` wouldn't smuggle in a computation to `doSomeConcStuff`
+that would do some `Cont` nastiness -- which `Conc` can't play nicely with.
+
 ## Abstract effect interpretation
+One of the largest issues with `in-other-words` is the problematic nature of using interpreters that emit threading constraints inside of application code. Fortunately, split interpretation makes this much less of an issue than it could be.
+
+Consider the following program:
+
+```haskell
+
+doLocalStateStuff
+  :: Effs '[Ask GlobalConfig, State Int] m
+  => m Bool
+
+mainProgram :: ( Eff (Ask GlobalConfig) m
+               , Threaders '[StateThreads] m p
+               )
+            => m String
+mainProgram = do
+  ...
+  (endLocalState, res) <- runState initLocalState doLocalStateStuff
+  ...
+```
+The use of `runState` here is painful. It generates a threading constraint that needs to be threaded throughout the program, and may end up not being satisfied due to some primitive effect down the line, and chooses a specific implementation of a state interpreter at the use-site, when all it cares about is having the ability to run state locally.
+A work-around to fix this is to make `doLocalStateStuff` -- with its initial and final state -- be made into a new effect.
+
+```haskell
+data DoLocalStateStuff :: Effect where
+  DoLocalStateStuff :: Int -> DoLocalStateStuff m (Int, Bool)
+
+doLocalStateStuff :: Eff DoLocalStateStuff m => Int -> m (Int, Bool)
+doLocalStateStuff init = send DoLocalStateStuff
+
+doLocalStateStuffImplementation
+  :: Effs '[Ask GlobalConfig, State Int] m
+  => m Bool
+
+mainProgram :: Effs
+                '[ Ask GlobalConfig
+                 , DoLocalStateStuff
+                 ] m
+            => m String
+mainProgram = do
+  ...
+  (endLocalState, res) <- doLocalStateStuff initLocalState
+  ...
+```
+This way, you can decide what `State` interpretation to use at interpretation time (outside of application code) without any issues:
+```haskell
+
+doLocalStateStuffToIO
+  :: Effs [Ask GlobalConfig, Embed IO] m
+  => SimpleInterpreterFor DoLocalStateStuff m
+doLocalStateStuffToIO = interpretSimple $ \case
+  DoLocalStateStuff initState -> stateToIO initState doLocalStateStuffImplementation
+
+runDoLocalStateStuff
+  :: ( Eff (Ask GlobalConfig) m
+     , Threaders '[StateThreads] m p
+     )
+  => SimpleInterpreterFor DoLocalStateStuff m
+runDoLocalStateStuff = interpretSimple $ \case
+  DoLocalStateStuff initState -> runState initState doLocalStateStuffImplementation
+
+main :: IO String
+main =
+    runM @IO
+  $ runInputConst importantInput
+  $ doLocalStateStuffToIO -- or runDoLocalStateStuff
+  $ mainProgam
+```
+
+Note that unlike the example shown in the previous section, these interpretations don't make use of `liftBase`, meaning `DoLocalStateStuff` could be higher-order if it needs to be (using `lift` in the interpretation as necessary). This doesn't work for all effects, however: `errorToIO` has a `MonadCatch` constraint, so if we, say, instead had `DoLocalErrorStuff` and wanted `doLocalErrorStuffToIO`, then it _would_ need to use `liftBase`, so `DoLocalErrorStuff` better not be higher-order.
+
+Split interpretation can be used to solve both the problems of incompatible effects and local interpretations simultaneously. `NonDet` is another effect which can't gel with `Conc`, but if you only need it within a region, you can do this:
+
+```haskell
+data DoLocalNonDetStuff m a where
+  DoLocalNonDetStuff :: String -> m [Int]
+
+doLocalNonDetStuff :: Eff DoLocalNonDetStuff m => String -> m [Int]
+doLocalNonDetStuff str = send (DoLocalNonDetStuff str)
+
+doLocalNonDetStuffImplementation
+  :: Effs [Ask GlobalConfig, NonDet] m
+  => m Int
+
+mainProgram :: Effs
+                '[ Ask GlobalConfig
+                 , DoLocalNonDetStuff
+                 , Conc
+                 ] m
+            => m String
+mainProgram = do
+  ...
+  results <- doLocalNonDetStuff arg
+  ...
+
+runDoLocalNonDetStuff :: ( Eff (Ask GlobalConfig) m
+                         , Threaders [NonDetThreads] m p
+                         )
+                      => SimpleInterpreterFor DoLocalNonDetStuff m
+runDoLocalNonDetStuff = interpretSimple $ \case
+  DoLocalNonDetStuff str -> runNonDet @[] (doLocalNonDetStuffImplementation str)
+
+main :: IO String
+main =
+    runM @IO
+  $ runInputConst importantInput
+  $ runDoLocalNonDetStuff -- Important to place this after concToIO
+  $ concToIO
+  $ mainProgam
+```
 
 # The Various Ways To Interpret Effects
 
