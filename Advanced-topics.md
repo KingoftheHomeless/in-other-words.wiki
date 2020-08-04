@@ -11,6 +11,7 @@
     - [Bracket][]
   - [User-defined primitive effects][]
 - [Effect Newtypes][]
+- [Making effects `RepresentationalEff`][]
 - [Threading Constraints][]
 - [Novel Carriers][]
   - [Carrier newtypes][]
@@ -29,6 +30,7 @@
 [Bracket]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#bracket
 [User-defined primitive effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#user-defined-primitive-effects
 [Effect Newtypes]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#effect-newtypes
+[Making Effects `RepresentationalEff`]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#making-effects-representationaleff
 [Threading Constraints]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#threading-constraints
 [Novel Carriers]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#novel-carriers
 [Carrier newtypes]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#carrier-newtypes
@@ -271,6 +273,74 @@ The reason why `interpret` gets to be called `interpret` (instead of having `int
 ## User-defined primitive effects
 
 # Effect Newtypes
+
+# Making Effects `RepresentationalEff`
+
+`RepresentationalEff` is the minimal requirement for an effect to be an effect: it means that the effect `e m a` is representational in `m`, meaning if you have monads `m` and `n` that have the same internal representation, then `e m a` and `e n a` have the same internal representation.
+What this in essence corresponds to is that you put no constraints upon `m` in your effect, and `m` is not present in the returned value of an action of the effect.
+GHC derives `RepresentationalEff` automatically for any effects, so you never have to make instances of your own. It could happen, however, that some effect you define will turn out to not be representational in `m`. What do you do then?
+
+You can check if your effect is representational by checking `:info YourEffect` in GHCi. If you get a `type role` message where the second-to-last parameter says `nominal`, then your effect is _not_ representational. Otherwise, it is. For example:
+```haskell
+data NaiveLayer s :: Effect where
+  NaiveLayer :: m s -> NaiveLayer s m (m s)
+```
+If you do `:info NaiveLayer`, you get
+```haskell
+type role NaiveLayer nominal nominal nominal
+```
+And since the second-to-last parameter is `nominal` (the one corresponding to `m`), this effect is _not_ representational, and thus not valid.
+
+In this example, the reason this is not representational is that `m` is present in the return value. The solution is really simple: add a function to transform the result inside the action, so that `m` is not present in the result:
+```haskell
+data Layer s :: Effect where
+  Layer :: (m s -> res) -> m s -> Layer s m res
+```
+This is equivalent to `NaiveLayer`, since you can do:
+```haskell
+layer :: Eff (Layer s) m => m s -> m (m s)
+layer m = send (Layer id m)
+```
+And interpretation just has to make sure to use the provided function on the result.
+
+The difference is that `Layer` _is_ representational. `:info Layer` gives:
+```haskell
+type role Layer nominal representational representational
+```
+And your effect is saved.
+
+Effects that place constraints on `m` are more difficult to save, and can't always be done.
+Let's consider the `BaseControl` effect. The naive implementation of it would be this:
+
+```haskell
+data BaseControl b :: Effect where
+  BaseControl :: (MonadBaseControl b m => m a) -> BaseControl b m a
+```
+This is not representational because of the constraint placed on `m` inside of the function. The solution is to use `Coercible` so the constraint
+is placed on a different monad which is coercible to `m`:
+```haskell
+data BaseControl b :: Effect
+  BaseControl (forall z. (Coercible z m, MonadBaseControl b z) => m a) -> BaseControl b m a
+```
+`Coercible` is an exception to the rule: placing a `Coercible` constraint on `m` won't make `BaseControl` not representational.
+
+This solution does make `BaseControl` more difficult to use and interpret. You'll have to figure out tricks to make it more transparent to the user, and that is what the implementation of `BaseControl` that `in-other-words` provides does.
+
+If you want to place a constraint on `m` as part of the GADT constructor, you can use `Coercible` on an existential. For example, instead of
+```haskell
+data Zippy :: Effect where
+  Zippy :: MonadZip m => m a -> m a -> Zippy m a
+```
+You can do:
+```haskell
+data Zippy :: Effect where
+  Zippy :: (MonadZip z, Coercible z m) => z a -> z a -> Zippy m a
+```
+and still be able to create the action:
+```haskell
+zippy :: (Eff Zippy m, MonadZip m) => m a -> m a -> m a
+zippy ma mb = send (Zippy ma mb)
+```
 
 # Threading Constraints
 
