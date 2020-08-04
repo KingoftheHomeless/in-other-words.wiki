@@ -37,8 +37,146 @@
 [With novel monad transformers]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#with-novel-monad-transformers
 
 # Effect Reinterpretation
+`in-other-words` provides a variety of tools to introduce effects,
+which may be used to interpret effects in terms of these newly-introduced effects.
+The benefit of this is that the introduced effects are invisible to the rest of the program.
+For example, consider the following program:
+
+```haskell
+
+data Counter m a where
+  Probe :: Counter m Int
+
+type CounterC m = InterpretSimpleC Counter (StateC Int m)
+
+runCounter :: CounterC m a -> m a
+runCounter = runState 0 . interpretSimple (\case
+  Probe -> state' (\s -> (s+1,s))
+  )
+```
+This works fine, but it has a problem: the `State` effect here is only intended
+to be used for ´runCounter`, but it's visible to the entire program. That means
+that if the application uses a `State Int´ effect, it can target the `runState`
+in `runCounter`. This could be a nasty source of bugs if there's another `State Int`
+effect later down the line that gets interfered with because of that.
+
+The solution is to introduce the `State` effect instead. When you want to introduce
+effects under  one effect, `reinterpret` and friends work best:
+
+```haskell
+data Counter m a where
+  Probe :: Counter m Int
+
+type CounterC m = ReinterpretSimpleC Counter '[State Int] (StateC Int m)
+
+runCounter :: CounterC m a -> m a
+runCounter = evalState 0 . reinterpretSimple (\case
+  Probe -> state' (\s -> (s+1,s))
+  )
+```
+Note that you need to specify in `ReinterpretSimpleC` what effects you want to introduce.
+This version does not expose the `State Int` effect, and thus can't interfere
+with the rest of the program.
+
+If you want to introduce effects underneath multiple effects, then `reinterpret` isn't powerful enough:
+you need `IntroC` and `introUnderMany`, and combine them with `interpret`. Here's an example:
+
+```haskell
+
+type AccumLogC m =
+  --              v the top effects of the stack under which new effects are introduced
+  IntroUnderManyC '[Tell String, Ask String] '[State String] (
+  InterpretSimpleC (Tell String) ( --        ^ the newly introduced effects
+  InterpretSimpleC (Ask String) (
+  StateC String m
+  )))
+
+
+runAccumLog :: AccumLogC m a -> m a
+runAccumLog
+    evalState ""
+  . interpretSimple (\case
+      Ask -> get
+    )
+  . interpretSimple (\case
+      Tell s -> modify' (++ s)
+    )
+  . introUnderMany
+```
+`introUnderMany` introduces the `State Int` effect underneath the interpreted `Tell String` and `Ask String` effects,
+thus making that effect invisible to the rest of the program.
 
 ## `CompositionC`
+There are two problems with `CounterC` and `AccumLogC`:
+* It's made up with multiple monad transformers, so if you want to lift `m` to `AccumLogC m`/`CounterC m`, you need to use `lift` multiple times.
+* Because the monad transformers are discrete, a nefarious user could, say, create an evil `StateC String m`/`StateC Int m` value, lift it a couple of times, and then
+pass it into `runAccumLog`/`runCounter`, which then won't do the right thing.
+
+The solution to both of these problems is a monad transformer that composes monad transformer: `CompositionC`.
+* Since `CompositionC` composes the monad transformers, a single `lift` would lift `m` past all of the monad transformers.
+* `Control.Effect` doesn't expose a way to construct a `CompositionC` value out of a of a partial stack of the composed monad transformers, so there's no way for users to do the wrong thing (unless they import internal modules).
+
+`CompositionC` has the `runComposition` interpreter to bring the composed monad transformers down to individual layers.
+Here's how `AccumLogC` would look like using `CompositionC`:
+```haskell
+
+type AccumLogC = CompositionC
+ '[ IntroUnderManyC '[Tell String, Ask String] '[State String]
+  , InterpretSimpleC (Tell String)
+  , InterpretSimpleC (Ask String)
+  , StateC String
+  ]
+
+runAccumLog :: AccumLogC m a -> m a
+runAccumLog
+    evalState ""
+  . interpretSimple (\case
+      Ask -> get
+    )
+  . interpretSimple (\case
+      Tell s -> modify' (++ s)
+    )
+  . introUnderMany
+  . runComposition
+```
+Note that interpreters that make use of `interpret` are very difficult to compose using `CompositionC` due to the higher-rank type.
+It's possible, but not intuitive. Because of this, `interpretSimple` and `interpretViaHandler` are better choices in this case.
+
+Here's how you would implement `AccumLogC` using `interpret` instead of `interpretSimple`:
+```haskell
+
+type AccumLogC' s s' = CompositionC
+ '[ IntroUnderManyC '[Tell String, Ask String] '[State String]
+  , InterpretC (ViaReifiedH s)  (Tell String)
+  , InterpretC (ViaReifiedH s') (Ask String)
+  , StateC String
+  ]
+
+type AccumLogC m a =
+     forall s s'
+   . ( ReifiesHandler s (Tell String)
+         (InterpretC (ViaReifiedH s') (Ask String)
+           (StateC String m)
+         )
+     , ReifiesHandler s' (Ask String)
+         (StateC String m)
+     )
+  => AccumLogC' s s' m a 
+
+runAccumLog :: AccumLogC m a -> m a
+runAccumLog m =
+    evalState ""
+  $ interpret (\case
+      Ask -> get
+    )
+  $ interpret (\case
+      Tell s -> modify' (++ s)
+    )
+  $ introUnderMany
+  $ runComposition
+  $ m
+```
+Pretty terrible. Only use this if you _really_ want the usability benefits `CompositionC` gives you and the performance benefits `interpret` gives you (and you can't use use `interpretViaHandler`).
 
 # Local and Global State Semantics
 
