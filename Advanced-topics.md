@@ -55,7 +55,7 @@ runCounter = runState 0 . interpretSimple (\case
   )
 ```
 This works fine, but it has a problem: the `State` effect here is only intended
-to be used for `runCounter`, but it's visible to the entire program. That means
+to be used for ´runCounter`, but it's visible to the entire program. That means
 that if the application uses a `State Int´ effect, it can target the `runState`
 in `runCounter`. This could be a nasty source of bugs if there's another `State Int`
 effect later down the line that gets interfered with because of that.
@@ -221,7 +221,7 @@ doSomeConcStuffImplementation
   => String -> m Bool
 
 mainProgram :: Effs
-                '[ Input GlobalConfig
+                '[ Ask GlobalConfig
                  , Cont
                  , DoSomeConcStuff
                  ] m
@@ -338,7 +338,7 @@ runDoLocalStateStuff = interpretSimple $ \case
 main :: IO String
 main =
     runM @IO
-  $ runInputConst importantInput
+  $ runAskConst globalConfig
   $ doLocalStateStuffToIO -- or runDoLocalStateStuff
   $ mainProgam
 ```
@@ -379,7 +379,7 @@ runDoLocalNonDetStuff = interpretSimple $ \case
 main :: IO String
 main =
     runM @IO
-  $ runInputConst importantInput
+  $ runAskConst globalConfig
   $ runDoLocalNonDetStuff -- Important to place this after concToIO
   $ concToIO
   $ mainProgam
