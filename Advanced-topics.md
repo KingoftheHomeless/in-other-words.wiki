@@ -43,7 +43,6 @@ The benefit of this is that the introduced effects are invisible to the rest of 
 For example, consider the following program:
 
 ```haskell
-
 data Counter m a where
   Probe :: Counter m Int
 
@@ -179,6 +178,36 @@ runAccumLog m =
 Pretty terrible. Only use this if you _really_ want the usability benefits `CompositionC` gives you and the performance benefits `interpret` gives you (and you can't use use `interpretViaHandler`).
 
 # Local and Global State Semantics
+Like `polysemy`, `fused-effects`, and even `mtl`, the order of certain interpreters could matter for how the effects they interpret interact with one another. 
+These are _pure interpreters_, interpreters that interpret an effect purely -- not in terms of other effects or the final monad. Examples include `runState` and `runError`, but not `stateToIO` or `errorToIO`.
+
+Effects interpreted using pure interpreters are said to have local/global state semantics relative to one another depending on in what order they are interpreted. Effects which are purely interpreted have _global_ state semantics compared to effects that have been purely interpreted before them, and _local_ state semantics compared to all effects interpreted after them.
+
+For example, for the program:
+
+```haskell
+mainProgram :: Effs '[State String, Error ()] m
+            => m ()
+mainProgram = (put "global" >> throw ()) `catch` \() -> return ()
+
+main :: Either () String
+main = run $ runError @() $ execState "local" $ mainProgram
+```
+`State String` has local state semantics relative to `Error ()`, and `Error ()` has global state semantics relative to `State String`
+
+In this case, that means that exceptions thrown will _revert_ changes to the state up until the nearest enclosing `catch`. So `main == Right "local"`.
+
+If we switch the order of interpreters:
+```
+main :: String
+main = run $ execState "local" $ runError @() $ mainProgram
+```
+Then `State String` has global state semantics relative to `Error ()`, so changes to the state won't get reverted by exceptions. `main == "global"`. Similar relationships exist with other effects. For example:
+* If a `Cont` effect is global relative to a `Tell` effect, then the `tell`s executed after a `callCC` get reverted if the abortive continuation provided by the `callCC` is executed. If the `Tell` effect is global instead, then all `tell`s persist past the execution of abortive continuations.
+* If a `State` effect is global relative to a `NonDet` effect, then modifications to the state persist between branches. If the `NonDet` effect is global instead, then the modifications to the state are local to each branch.
+* If an `Error` effect is global relative to a `NonDet` effect, then an exception thrown in any branch will abort all branches up to the nearest enclosing `catch`. If the `NonDet` effect is global instead, then an exception will abort the branch it's thrown in only.
+
+Note the caveat that this is only true for pure interpreters. Effects interpreted in terms of the final monad are always global relative to effects interpreted purely, and the state semantics of effects interpreted in terms of other effects depend on how those other effects are interpreted.
 
 # Split Interpretation
 Split interpretation is a trick that allows to side-step the most serious problems you may run into when using interpreters. Split interpretation is called such because it relies on splitting the interpretation stack into multiple branches.
