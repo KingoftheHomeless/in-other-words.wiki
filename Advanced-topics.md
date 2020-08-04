@@ -181,7 +181,7 @@ Pretty terrible. Only use this if you _really_ want the usability benefits `Comp
 Like `polysemy`, `fused-effects`, and even `mtl`, the order of certain interpreters could matter for how the effects they interpret interact with one another. 
 These are _pure interpreters_, interpreters that interpret an effect purely -- not in terms of other effects or the final monad. Examples include `runState` and `runError`, but not `stateToIO` or `errorToIO`.
 
-Effects interpreted using pure interpreters are said to have local/global state semantics relative to one another depending on in what order they are interpreted. Effects which are purely interpreted have _global_ state semantics compared to effects that have been purely interpreted before them, and _local_ state semantics compared to all effects interpreted after them.
+Effects interpreted using pure interpreters are said to have local/global state semantics relative to one another depending on in what order they are interpreted. Effects which are purely interpreted have _global_ state semantics compared to effects that have been purely interpreted before them, and _local_ state semantics compared to all effects purely interpreted after them.
 
 For example, for the program:
 
@@ -198,7 +198,7 @@ main = run $ runError @() $ execState "local" $ mainProgram
 In this case, that means that exceptions thrown will _revert_ changes to the state up until the nearest enclosing `catch`. So `main == Right "local"`.
 
 If we switch the order of interpreters:
-```
+```haskell
 main :: String
 main = run $ execState "local" $ runError @() $ mainProgram
 ```
@@ -207,7 +207,11 @@ Then `State String` has global state semantics relative to `Error ()`, so change
 * If a `State` effect is global relative to a `NonDet` effect, then modifications to the state persist between branches. If the `NonDet` effect is global instead, then the modifications to the state are local to each branch.
 * If an `Error` effect is global relative to a `NonDet` effect, then an exception thrown in any branch will abort all branches up to the nearest enclosing `catch`. If the `NonDet` effect is global instead, then an exception will abort the branch it's thrown in only.
 
-Note the caveat that this is only true for pure interpreters. Effects interpreted in terms of the final monad are always global relative to effects interpreted purely, and the state semantics of effects interpreted in terms of other effects depend on how those other effects are interpreted.
+Note that this is only true for pure interpreters; it's not as easy to tell how effects interpreted by other kinds of interpreters interact. 
+
+Effects interpreted in terms of the final monad are always global relative to effects interpreted purely, and the state semantics of effects interpreted in terms of other effects depend on how those other effects are interpreted.
+
+If two effects are both interpreted in terms of the final monad, then state semantics depend on the final monad. For example, when using `stateToIO` and `errorToIO`, the `State` effect always has global state semantics relative to the `Error` effect.
 
 # Split Interpretation
 Split interpretation is a trick that allows to side-step the most serious problems you may run into when using interpreters. Split interpretation is called such because it relies on splitting the interpretation stack into multiple branches.
