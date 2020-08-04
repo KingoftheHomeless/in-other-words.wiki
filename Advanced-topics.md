@@ -445,6 +445,59 @@ The reason why `interpret` gets to be called `interpret` (instead of having `int
 
 # Effect Newtypes
 
+You may want to make effects that act as newtypes of other effects. `in-other-words` provides the `Control.Effect.Newtype` module for that purpose. As an example of an effect newtype, `Conc` is just a newtype of `Unlift IO`:
+```haskell
+newtype Conc m a = Conc (Unlift IO m a)
+```
+`Conc` simply doesn't expose its constructor, so users will only gain access to the limited uses of `Unlift IO` that `Conc` allows through its associated actions.
+
+You can create actions of the newtype by making use of `wrapWith`:
+```haskell
+import qualified Control.Concurrent.Async as A
+
+async :: Eff Conc m => m a -> m (Async a)
+async m = wrapWith Conc $ unlift $ \lower -> A.async (lower (lift m))
+```
+(`lift` is necessary since `wrapWith` is actually an interpreter for a carrier that gives you temporary access to the wrapped effect)
+
+Unwrapping an effect newtype can be done in one of two ways. Either you just (re)interpret it as a regular effect and use `send`:
+```haskell
+type ConcToIOC = CompositionC
+ '[ ReinterpretSimpleC Conc '[Unlift IO]
+  , UnliftToFinalC IO
+  ]
+
+concToIO :: MonadBaseControlPure m => ConcToIOC m a -> m a
+concToIO =
+    unliftToFinal
+  . reinterpretSimple (\(Conc e) -> send e)
+  . runComposition
+```
+
+Or, if you care about performance, you can make an instance of the `EffNewtype` type class, and use `unwrap`/`unwrapTop`.
+
+```haskell
+instance EffNewtype Conc where UnwrappedEff Conc = Unlift IO
+
+type ConcToIOC = CompositionC
+ '[ UnwrapTopC Conc
+  , UnliftToFinalC IO
+  ]
+
+concToIO :: MonadBaseControlPure m => ConcToIOC m a -> m a
+concToIO =
+    unliftToFinal
+  . unwrapTop
+  . runComposition
+```
+
+You can also derive `EffNewtype` via `WrapperOf`:
+
+```haskell
+newtype Conc m a = Conc (Unlift IO m a)
+  deriving EffNewtype via Conc `WrapperOf` Unlift IO
+```
+
 # Making Effects `RepresentationalEff`
 
 `RepresentationalEff` is the minimal requirement for an effect to be an effect: it means that the effect `e m a` is representational in `m`, meaning if you have monads `m` and `n` that have the same internal representation, then `e m a` and `e n a` have the same internal representation.
