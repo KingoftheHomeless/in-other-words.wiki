@@ -436,7 +436,7 @@ Because of this, `in-other-words` makes use of `interpretViaHandler` for its int
 The reason why `interpret` gets to be called `interpret` (instead of having `interpretSimple` be called `inteprret` and `interpret` be called, say, `interpretFast`) is the hope that [quick look impredicativity](https://github.com/ghc-proposals/ghc-proposals/blob/master/proposals/0274-quick-look-impredicativity.rst) will solve the issues with `interpret`, at which point it may become the go-to instead of `interpretSimple`.
 
 # Primitive effects
-`in-other-words` distinguishes between _derived_ and _primitive_ effects. For further reading, see (The inner workings of the library)[https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#description].
+`in-other-words` distinguishes between _derived_ and _primitive_ effects. For further reading, see [The inner workings of the library](https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#description).
 An effect is _derived_ or _primitive_ depending on how its interpreted (an effect doesn't have to be exclusively one or the other.)
 The effects users usually deal with -- including effects they define for themselves -- are derived, meaning they're interpreted in terms
 of other effects or first-order operations of the current monad. Primitive effects are higher-order effects whose interpretations need to
