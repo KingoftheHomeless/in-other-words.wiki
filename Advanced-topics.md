@@ -436,12 +436,252 @@ Because of this, `in-other-words` makes use of `interpretViaHandler` for its int
 The reason why `interpret` gets to be called `interpret` (instead of having `interpretSimple` be called `inteprret` and `interpret` be called, say, `interpretFast`) is the hope that [quick look impredicativity](https://github.com/ghc-proposals/ghc-proposals/blob/master/proposals/0274-quick-look-impredicativity.rst) will solve the issues with `interpret`, at which point it may become the go-to instead of `interpretSimple`.
 
 # Primitive effects
+`in-other-words` distinguishes between _derived_ and _primitive_ effects. For further reading, see (The inner workings of the library)[https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#description].
+An effect is _derived_ or _primitive_ depending on how its interpreted (an effect doesn't have to be exclusively one or the other.)
+The effects users usually deal with -- including effects they define for themselves -- are derived, meaning they're interpreted in terms
+of other effects or first-order operations of the current monad. Primitive effects are higher-order effects whose interpretations need to
+operate directly on the current monad in order to perform higher-order operations on it. Handlers of any such effect need to be lifted
+-- which is called _threading_ that effect -- on a carrier-by-carrier basis.
+
+Interpreters may emit threading constraints, which correspond to the ability of the carrier used by the interpreter to thread the
+primitive effects currently in use by the program. This is why certain effect interpreters can't be used together: one requires
+a primitive effect that can't be threaded by the other. You can look at the documentation of a threading constraint to see what
+primitive effects it may accept.
+
+Sometimes, users also needs higher-order access to the current monad for the interpretation of their own effects.
+**However, interpreting user-defined effects as primitives is problematic, because primitive effects suffer from the _O(n<sup>2</sup>)_**
+**instances problem**. In fact, the hope is that users _never_ have to do this. Instead, if the need arises, users are
+intended to make use of _helper primitive effects_ to gain the power they need to interpret their own effects.
 
 ## Helper primitive effects
 
+Helper primitive effects are effects designed for the purpose of providing the power necessary to interpreters so that user-defined
+primitive effects aren't necessary.
+In increasing order of power, the helper primitive effects offered by this library are: `Regional`, `Optional`, `BaseControl`, and `Unlift`.
+The reason there are so many is because carriers differ in how many of these they may thread. For example, of these,
+`ContThreads` accepts only `Regional` and `Optional`; `WriterThreads` also accepts `BaseControl`; and `ReaderThreads` is the only threading
+constraint that accepts `Unlift`.
+
+Let's take an example. Let's assume `ErrorIO` doesn't exist, and you want to implement the following:
+```haskell
+import qualified Control.Monad.Catch as C
+
+runErrorAsExc :: (Exception e, C.MonadCatch m) => ErrorAsExcC e m a -> m a
+```
+Which interprets both `Throw e` and `Catch e` by simply using `e` as an IO exception and
+using the methods of `MonadCatch` in order to `throw` and `catch` it.
+
+How would you go about this? First, let's try to use `interpretSimple`:
+```haskell
+type ErrorAsExcC e = CompositionC
+ '[ InterpretSimpleC (Catch e)
+  , InterpretSimpleC (Throw e)
+  ]
+
+runErrorAsExc :: (Exception e, C.MonadCatch m) => ErrorAsExcC e m a -> m a
+runErrorAsExc =
+    interpretSimple (\case
+      Throw e -> liftBase $ C.throw e
+    )
+  . interpretSimple (\case
+      Catch m h -> m `C.catch` h -- oops
+    )
+  . runComposition
+```
+This doesn't work. That is because the environement inside `interpretSimple` doesn't work on `m`, it works on _any carrier `z` that
+shares the same effects as `m`_ (and also lifts m). This is enough to implement `throw`, but not `catch`.
+
+One solution is to interpret `Catch` here as a primitive effect using `interpretPrimSimple`, which allows you to operate on `m` directly:
+```haskell
+type ErrorAsExcC e = CompositionC
+ '[ InterpretPrimSimpleC (Catch e)
+  , InterpretSimpleC (Throw e)
+  ]
+
+runErrorAsExc :: (Exception e, C.MonadCatch m) => ErrorAsExcC e m a -> m a
+runErrorAsExc =
+    interpretSimple (\case
+      Throw e -> liftBase $ C.throw e
+    )
+  . interpretPrimSimple (\case
+      Catch m h -> m `C.catch` h
+    )
+  . runComposition
+```
+But this is no good. `Catch` is not intended to be used as a primitive effect, and doesn't have any `ThreadsEff` instances defined for it.
+This makes this interpretation unusable in practice!
+
+Instead, we can make use of a helper primitive effect. The perfect fit here is `Optional`:
+```haskell
+data Optional s m a where
+  Optional :: s a -> m a -> Optional s m a
+```
+`Optional` has `ThreadsEff` instances defined for almost every carrier in the library, as long as `s` is a functor. If we choose `s = (->) e`, this becomes:
+```haskell
+data Optional ((->) e) m a where
+  Optional :: (e -> a) -> m a -> Optional s m a
+```
+Awfully similar to catch. In fact, we could implement catch using this:
+```haskell
+catch' :: Eff (Optional ((->) e)) m => m a -> (e -> m a) -> m a
+catch' m h = join $ optional h (fmap pure m)
+```
+If you're not convinced that this is actually safe, (it does look awfully suspicious), here's a more obviously safe implementation of `try`:
+```haskell
+try' :: Eff (Optional ((->) e) m => m a -> m (Either e a)
+try' m = optional Left (fmap Right m)
+```
+which you can use to implement `catch`:
+```haskell
+catch' :: Eff (Optional ((->) e)) m => m a -> (e -> m a) -> m a
+catch' m h = try' m >>= either h return
+```
+
+Let's use `Optional ((->) e)` as our primitive effect instead. We'll interpret `Catch` in terms of it, and then
+interpret `Optional ((->) e)`  using `interpretPrimSimple` in terms of `MonadCatch`'s `C.catch`:
+```haskell
+type ErrorAsExcC e = CompositionC
+ '[ ReinterpretSimpleC (Catch e) '[Optional ((->) e)]
+  , InterpretPrimSimpleC (Optional ((->) e))
+  , InterpretSimpleC (Throw e)
+  ]
+
+runErrorAsExc :: (Exception e, C.MonadCatch m) => ErrorAsExcC e m a -> m a
+runErrorAsExc =
+    interpretSimple (\case
+      Throw e -> liftBase $ C.throw e
+    )
+  . interpretPrimSimple (\case
+      Optional h m -> m `C.catch` (return . h)
+    )
+  . interpretSimple (\case
+      Catch m h -> join $ optional h (fmap pure m)
+    )
+  . runComposition
+```
+By using `Optional` as our primitive effect, we still gain the access to the current monad as
+needed without having to treat `Catch` as a primitive effect: only `Optiona`, which already
+has `ThreadsEff` instances defined for it. This scales to your own user-defined effects,
+and you may choose as powerful helper primitive effects as you need to interpret them (but as weak as possible
+so that you may use a larger variety of interpreters in your program).
+
+`Regional` and `Optional` are special in they are more general than they have to be. They have two specializations
+respectively -- `Hoist` and `HoistOption` -- that are as powerful as their general forms could ever be. Here's how
+`runErrorAsExc` can be rewritten to use `HoistOption` instead:
+```haskell
+type ErrorAsExcC e m = CompositionC
+ '[ IntroC '[Catch e, Throw e] '[HoistOption m]
+  , InterpretSimpleC (Catch e)
+  , InterpretSimpleC (Throw e)
+  , HoistOptionC
+  ]
+
+runErrorAsExc :: (Exception e, C.MonadCatch m) => ErrorAsExcC e m m a -> m a
+runErrorAsExc =
+    runHoistOption
+  . interpretSimple (\case
+      Throw e -> liftBase $ C.throw e
+    )
+  . interpretSimple (\case
+      Catch m h -> join $
+        hoistOption
+          (\exit m' -> m' `C.catch` (return . exit . h)
+          (fmap pure m)
+    )
+  . runComposition
+```
+This isn't as clean, however. Note now that `m` must be provided two times to `ErrorAsExcC` so
+that it may use it inside of the type synonym (the two `m`s can be unified into one, but that would prevent
+the use of `ErrorAsExcC` inside of other `CompositionC`s). Also, `runHoistOption` must be at the very end,
+so `introUnderMany` is required to move the `HoistOption m` effect to after the `Throw e` effect.
+It's because of these issues that `Regional` and `Optional` are as general as they are.
+
 ### Bracket
+Bracket can also be used as a helper primitive effect.
+Of special note is the interpreter `runBracketLocally`, which is rather unusual. Unlike most interpreters
+of a primitive effect, `runBracketLocally` makes no use of its direct access to the current monad;
+it interprets a use of `Bracket` the same bracker `ignoreBracket` does. The difference is that since it
+establishes `Bracket` as a primitive effect, carriers need to thread it -- and carriers that thread
+`Bracket` are expected to invoke the destructor if they were to make any abortive computations of their own.
+For example `ExceptT e` threads `Bracket` by making sure to invoke the destructor even if the `use` portion
+of `generalBracket` returns `Left e`.
+Because of that, altough on the surface, `runBracketLocally` does nothing, by forcing carriers to thread
+its uses of the `Bracket` effect, it effectively protects agains abortive computations of any effect _local_
+relative to it. Hence the name `runBracketLocally`.
+
+An interesting example of `runBracketLocally` is how it can be used to make
+a valid interpretation of `Writer s` using it and `runState`:
+
+```haskell
+type WriterUsingStateBracketC s = CompositionC
+ '[ IntroC '[Pass s, Listen s, Tell s] '[Bracket, State s]
+  , InterpretSimpleC (Pass s)
+  , InterpretSimpleC (Listen s)
+  , InterpretSimpleC (Tell s)
+  , BracketLocallyC
+  , StateC s
+  ]
+
+runWriterUsingStateBracket
+  :: ( Monoid s
+     , Carrier m
+     , Threaders '[StateThreads, ReaderThreads] m p
+     )
+  => WriterUsingStateBracketC s m a
+  -> m (s, a)
+runWriterUsingStateBracket =
+    runState mempty
+  . runBracketLocally
+  . interpretSimple (\case
+      Tell s -> modify' (<> s)
+    )
+  . interpretSimple (\case
+      Listen m -> do
+        sInit <- get
+        put mempty
+        a <- m `onError` modify' (sInit <>)
+        sLocal <- get
+        put $! sInit <> sLocal
+        return (sLocal, a)
+    )
+  . interpretSimple (\case
+      Pass m -> do
+        sInit <- get
+        put mempty
+        (f, a) <- m `onError` modify' (sInit <>)
+        sLocal <- get
+        put $! sInit <> f sLocal
+        return a
+    )
+  . introUnderMany
+  . runComposition
+```
+In order to interpret `Listen` and `Pass`, `runWriterUsingStateBracket` temporarily
+resets the state to `mempty` so that it may observe how the provided computation modifies it.
+This would be unsafe without `runBracketLocally`: the computation may throw an exception of a local effect,
+and then the state will never get restored (exceptions of global effects don't matter since they would revert
+the state anyway, since we're interpreting the state using `runState`).
+By using `runBracketLocally` and `onError`, we ensure that if any local effect throws an exception, then the
+state will be restored before letting the exception go through.
 
 ## User-defined primitive effects
+The worst-case scenario happens: you have some effect whose interpretation requires direct access to the current
+monad, and the helper primitive effects available are either too weak, or too strong. You want to use some
+interpreters in your interpretation stack that could, in theory, thread your effect, but can't thread the more
+powerful helper primitive effects that you'd be forced to use.
+
+In this case, when all else fails, you can interpret your effect as a primitive effect.
+
+The hope is that this is never necessary. If it ever is, then that's a failing of the library: _please_ make
+an issue about it. Tell us the effect you needed to define as primitive, and why you couldn't use the stronger helper
+primitive effects (`Unlift` should be powerful enough for _any_ purpose, so it'd have to be because it disallows
+too many interpreters from being used). We'll try, if possible, to generalize your usage and add it as a helper
+primitive effect to the library.
+
+User-defined primitive effects are straight-forward. Interpret them using `interpretPrim`, `interpretPrimSimple`,
+or `interpretPrimViaHandler` and `PrimHandler`, then add `ThreadsEff` instances for all monad transformers
+that are able to thread your effect. The only problem is that those `ThreadsEff` instances are _a lot_
+of boilerplate, and when writing them, you'll be living in the bad old days of `mtl` at its worst. 
 
 # Effect Newtypes
 
