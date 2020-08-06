@@ -12,7 +12,6 @@
   - [User-defined primitive effects][]
 - [Effect Newtypes][]
 - [Making effects `RepresentationalEff`][]
-- [Threading Constraints][]
 - [Novel Carriers][]
   - [Carrier newtypes][]
   - [With novel monad transformers][]
@@ -31,7 +30,6 @@
 [User-defined primitive effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#user-defined-primitive-effects
 [Effect Newtypes]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#effect-newtypes
 [Making Effects `RepresentationalEff`]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#making-effects-representationaleff
-[Threading Constraints]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#threading-constraints
 [Novel Carriers]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#novel-carriers
 [Carrier newtypes]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#carrier-newtypes
 [With novel monad transformers]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#with-novel-monad-transformers
@@ -450,7 +448,7 @@ operate directly on the current monad in order to perform higher-order operation
 Interpreters may emit threading constraints, which correspond to the ability of the carrier used by the interpreter to thread the
 primitive effects currently in use by the program. This is why certain effect interpreters can't be used together: one requires
 a primitive effect that can't be threaded by the other. You can look at the documentation of a threading constraint to see what
-primitive effects it may accept.
+primitive effects it may accept. Threading constraints are placed with the help of `Threaders`.
 
 Sometimes, users also needs higher-order access to the current monad for the interpretation of their own effects.
 **However, interpreting user-defined effects as primitives is problematic, because primitive effects suffer from the _O(n<sup>2</sup>)_**
@@ -518,22 +516,22 @@ This makes this interpretation unusable in practice!
 Instead, we can make use of a helper primitive effect. The perfect fit here is `Optional`:
 ```haskell
 data Optional s m a where
-  Optional :: s a -> m a -> Optional s m a
+  Optionally :: s a -> m a -> Optional s m a
 ```
 `Optional` has `ThreadsEff` instances defined for almost every carrier in the library, as long as `s` is a functor. If we choose `s = (->) e`, this becomes:
 ```haskell
 data Optional ((->) e) m a where
-  Optional :: (e -> a) -> m a -> Optional s m a
+  Optionally :: (e -> a) -> m a -> Optional s m a
 ```
 Awfully similar to catch. In fact, we could implement catch using this:
 ```haskell
 catch' :: Eff (Optional ((->) e)) m => m a -> (e -> m a) -> m a
-catch' m h = join $ optional h (fmap pure m)
+catch' m h = join $ optionally h (fmap pure m)
 ```
 If you're not convinced that this is actually safe, (it does look awfully suspicious), here's a more obviously safe implementation of `try`:
 ```haskell
 try' :: Eff (Optional ((->) e) m => m a -> m (Either e a)
-try' m = optional Left (fmap Right m)
+try' m = optionally Left (fmap Right m)
 ```
 which you can use to implement `catch`:
 ```haskell
@@ -556,10 +554,10 @@ runErrorAsExc =
       Throw e -> liftBase $ C.throw e
     )
   . interpretPrimSimple (\case
-      Optional h m -> m `C.catch` (return . h)
+      Optionally h m -> m `C.catch` (return . h)
     )
   . interpretSimple (\case
-      Catch m h -> join $ optional h (fmap pure m)
+      Catch m h -> join $ optionally h (fmap pure m)
     )
   . runComposition
 ```
@@ -810,10 +808,299 @@ zippy :: (Eff Zippy m, MonadZip m) => m a -> m a -> m a
 zippy ma mb = send (Zippy ma mb)
 ```
 
-# Threading Constraints
-
 # Novel Carriers
+If the mix of `InterpretC`, `IntroC`, `CompositionC` and friends aren't good enough for your purposes, you may want to look into creating your own carriers. This can get surprisingly difficult, so try to primarily use the existing tools.
+
+The tools needed to create your own `Carrier` instances are offered in `Control.Effect.Carrier`.
 
 ## Carrier newtypes
+Defining `Carrier` instances for simple newtypes of existing carriers are relatively easy, but tedious. No matter what the newtype is, you will want to derive as many as possible of the type classes that users or interpreters in `in-other-words` may make use of. `Control.Effect.Carrier` re-exports the names of following type classes for the purposes of newtype deriving:
+```haskell
+  Alternative, MonadPlus
+, MonadFix, MonadFail, MonadIO
+, MonadThrow, MonadCatch, MonadMask
+, MonadBase, MonadBaseControl
+, MonadTrans, MonadTransControl
+```
+
+Deriving `Carrier` may require additional measures.
+
+In the simple case of:
+```haskell
+newtype NewtypeWrapperC m a = NewtypeWrapperC (m a)
+```
+You can simply newtype-deriving `Carrier`. `Control.Effect.Carrier` also exports `IdentityT` so you can derive `MonadTrans` and `MonadTransControl` `via IdentityT` for these kinds of newtype wrappers.
+
+For newtypes that transform the wrapped `m`, things get more complicated. For example, for:
+
+```haskell
+newtype ErrorStateC m a = ErrorStateC (ErrorC String (StateC Int m))
+```
+You must standalone newtype-derive the `Carrier` instance, and that instance requires the constraints necessary to run the interpreters corresponding to the carriers used. So as `ErrorStateC` uses `ErrorC` (`runError`) and `StateC` (`runState`), deriving a newtype instance of `Carrier` for `ErrorStateC` can be done as follows:
+```haskell
+deriving newtype instance (Carrier m, Threaders '[ErrorThreads, StateThreads] m p)
+                       => Carrier (ErrorStateC m)
+```
+
+
+You may want to define a `Carrier` instance manually, instead of deriving it. How to do this is explored in the next section. 
 
 ## With novel monad transformers
+If you want to create a `Carrier` that is not a simple newtype over an existing carrier, but uses a novel monad transformer, then you need to make a `Carrier` instance manually.
+A `Carrier m` must define the associated derived effects `Derivs m` and primitive effects `Prims m` corresponding to the carrier, as well as the two methods `algPrims` and `reformulate`. For further reading, see [The inner workings of the library](https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#implementation). 
+
+We'll be exploring how to make two carriers, both based on the underlying monad transformer:
+```haskell
+newtype ChurchExceptT e m a = ChurchExceptT {
+    runChurchExceptT :: forall r. (e -> m r) -> (a -> m r) -> m r
+  }
+
+instance Monad m => Monad (ChurchExceptT e m) where
+  return a = ChurchExceptT $ \_ right -> right a
+  m >>= f = ChurchExceptT $ \left right ->
+    runChurchExceptT m left $ \a ->
+    runChurchExceptT (f a) left right
+
+instance MonadTrans (ChurchExceptT e) where
+  lift m = ChurchExceptT $ \_ right -> m >>= right
+
+throwE :: e -> ChurchExceptT e m a
+throwE e = ChurchExceptT $ \left _ -> left e
+
+catchE :: ChurchExceptT e m a -> (e -> ChurchExceptT e m a) -> ChurchExceptT e m a
+catchE m h = ChurchExceptT $ \left right ->
+  runChurchExceptT (\e -> runChurchExceptT (h e) left right) right m
+```
+
+One of the `Carrier`s will be `ChurchThrowC`, which simply implements the `Throw` effect, and the other `Carrier` will be `ChurchErrorC`, which expands on `ChurchThrowC` 
+by also providing a `Catch` effect. The differeces between these will be that `ChurchThrowC` will also impose a primitive effect in order to perform its catches.
+
+Starting with `ChurchErrorC`:
+```haskell
+newtype ChurchThrowC e m a = ChurchThrowC {
+    unChurchThrowC :: ChurchExceptT e m a
+  }
+  deriving (Functor, Applicative, Monad, ...)
+
+instance Carrier m => Carrier (ChurchThrowC e m) where
+  type Derivs (ChurchThrowC e m) = Throw e ': Derivs m
+  type Prims  (ChurchThrowC e m) = Prims m
+
+  algPrims = ...
+
+  reformulate = ...
+```
+
+`Control.Effect.Carrier` provides a variety of combinators for defining `algPrims` and `reformulate`. We'll begin by using them to define `reformulate`.
+We have access to:
+```
+reformulate @m :: Reformulation (Derivs m) (Prims m) m
+```
+where
+```haskell
+type Reformulation r p m =
+     forall z a
+   . Monad z
+  => (forall x. m x -> z x)
+  -> (forall x. Union p z x -> z x)
+  -> Union r z a -> z a
+```
+We need to define:
+```
+reformulate @(ChurchThrowC e m)
+  :: Reformulation (Throw e ': Derivs m) (Prims m) (ChurchThrowC e m)
+```
+
+First of all, we have `liftReform`, which allows you to lift the monad parameter of a `Reformulation`. This allows us to get
+```
+liftReform (reformulate @m) :: Reformulation (Derivs m) (Prims m) (ChurchThrowC e m)
+```
+its implementation is very simple:
+```
+liftReform reform = \n alg u -> reform (n . lift) alg u
+```
+
+Now, we need to add `Throw e` as a derived effect. `addDeriv` is an analogue to `intepretSimple` that allows you to do this. Its type signature:
+```haskell
+addDeriv :: ( RepresentationalEff e
+            , Monad m
+            )
+         => (  forall z x
+             . ( Carrier z
+               , Prims z ~ p
+               , Derivs z ~ r
+               , MonadBase m z
+               )
+            => e (Effly z) x -> Effly z x
+            )
+         -> Reformulation r p m
+         -> Reformulation (e ': r) p m
+```
+Note the similarity between the type signature of `addDeriv` and `interpretSimple` (with `EffHandler`). In particular, note the `MonadBase m z` constraint inside the handler, which allows you to lift first-order operations. We can use this to lift `throwE` as defined earlier:
+```haskell
+    addDeriv (\case
+      Throw e -> liftBase $ ChurchThrowC $ throwE e
+    )
+  $ liftReform
+  $ reformulate @m
+```
+And this completes our definition of `reformulate`: this has the desired type signature
+```haskell
+Reformulation (Throw e ': Derivs m) (Prims m) (ChurchThrowC e m)
+```
+
+Let's move on to `algPrims`. We need to construct:
+```haskell
+algPrims @(ChurchThrowC e m)
+  :: Algebra (Prims m) (ChurchThrowC e m)
+```
+given
+```haskell
+algPrims @m
+  :: Algebra (Prims m) m
+```
+where `Algebra` is a type synonym:
+```haskell
+type Algebra r m = forall x. Union r m x -> m x
+```
+
+If we were simply dealing with a newtype of `m`, we could set `algPrims = coerce (algPrims @m)`, but since we're transforming `m`, it's not quite that simple. In fact, it's clear that this can't be done with what we currently have access to. This is the problem with primitive effects: their handlers need to be threaded on a carrier-by-carrier basis.
+
+This is gone about by defining `ThreadsEff` instances for the relevant monad transformer and each relevant effect. So in order to lift `algPrims`, we need to establish that `ThreadsEff` instances exist for the relevant monad transformer for each effect of `Prims m`. `Threads` does just that, and provides:
+```haskell
+threads :: (Threads t p, Monad m)
+        => Algebra p m
+        -> Algebra p (t m)
+```
+The "relevant monad transformer" in this case is `ChurchExceptT`. So if we add the `Threads (ChurchExceptT e) (Prims m)` constraint to our instance, we gain access to `threads :: Monad m => Algegra p m -> Algepra p (ChurchExceptT e m)`, to which we can provide `algPrims @m` to get `Algebra (Prims m) (ChurchExceptT e m)`. Finally, since `ChurchThrowC` is a newtype over `ChurchExceptT`, we can `coerce` this to get `Algebra (Prims m) (ChurchThrowC e m)`. The final definition is:
+```haskell
+algPrims = coerce (thread @(ChurchExceptT e) (algPrims @m))
+```
+and the final instance is:
+```haskell
+instance ( Carrier m
+         , Threads (ChurchExceptT e) (Prims m)
+         )
+      => Carrier (ChurchThrowC e m) where
+  type Derivs (ChurchThrowC e m) = Throw e ': Derivs m
+  type Prims  (ChurchThrowC e m) = Prims m
+
+  algPrims = coerce (thread @(ChurchExceptT e) (algPrims @m))
+
+  reformulate =
+      addDeriv (\case
+        Throw e -> liftBase $ ChurchThrowC $ throwE e
+      )
+    $ liftReform
+    $ reformulate
+```
+
+And we're done.
+
+Now, let's move on to `ChurchErrorC`. As shown in [Helper primitive effects](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics/helper-primitive-effects), we need a primitive effect, since we're not interpreting the higher-order `Catch` in terms of other effects, and `Optional ((->) e)` is the perfect pick:
+```haskell
+instance ( Carrier m
+         , Threads (ChurchExceptT e) (Prims m)
+         )
+      => Carrier (ChurchErrorC e m) where
+  type Derivs (ChurchErrorC e m) = Catch e ': Throw e ': Derivs m
+  type Prims  (ChurchErrorC e m) = Optional ((->) e) ': Prims m
+
+  algPrims = ...
+
+  reformulate = ...
+```
+Let's begin, again, with `reformulate`. Note that the tail end of our effect stack is identical to that of `ChurchThrowC`'s; and since both `ChurchErrorC` and `ChurchThrowC` are newtypes over `ChurchExceptT`, we can actually repurpose `reformulate` of `ChurchThrowC` by coercing it with the help of `coerceReform`:
+```haskell
+coerceReform (reformulate @(ChurchThrowC e m))
+  :: Reformulation (Throw e ': Derivs m) (Prims m) (ChurchErrorC e m)
+```
+Now, we want to add `Catch e` as a derived effect; problem is, we want to interpret it in terms of `Optional ((->) e)`, and that isn't present in the derived effects, here. Because of that, we'll use `addPrim` to add `Optional ((->) e)` as a primitive effect, which also gives us access to it as a derived effect:
+```haskell
+    addPrim
+  $ coerceReform
+  $ reformulate @(ChurchThrowC e m)
+  :: Reformulation (Optional ((->) e) ': Throw e ': Derivs m) (Optional ((->) e) ': Prims m) (ChurchErrorC e m)
+```
+And now we're free to add `Catch e` as a derived effect, which makes use of `Optional`:
+```haskell
+    addDeriv (\case
+      Catch m h -> join $ optionally h (fmap pure m)
+    )
+  $ addPrim
+  $ coerceReform
+  $ reformulate @(ChurchThrowC e m)
+  :: Reformulation (Catch e ': Optional ((->) e) ': Throw e ': Derivs m) (Optional ((->) e) ': Prims m) (ChurchErrorC e m)
+```
+Now we're almost there, but we shouldn't expose that `Optional ((->) e)` as a derived effect; we needed it as such to interpret `Catch`, but to the outside user, it should only be visible as a primitive effect. To that end, we can make use of `weakenReformUnderMany`, which allows us to remove derived effects from a reformulation:
+```haskell
+                       -- v What effects to remove
+    weakenReformUnderMany @'[Optional ((->) e)] @'[Catch e]
+                                              -- ^ The top effects of the stack before the effects
+  $ addDeriv (\case
+      Catch m h -> join $ optionally h (fmap pure m)
+    )
+  $ addPrim
+  $ coerceReform
+  $ reformulate @(ChurchThrowC e m)
+  :: Reformulation (Catch e ': Throw e ': Derivs m) (Optional ((->) e) ': Prims m) (ChurchErrorC e m)
+```
+Both of the type applications to `weakenReformUnderMany` are needed. But since we're only have one effect on the top of the stack before the effects to remove, we can actually use the simpler `weakenReformUnder`, which lets us omit the second type application:
+```haskell
+                    -- v What effects to remove
+    weakenReformUnder @'[Optional ((->) e)]
+  $ addDeriv (\case
+      Catch m h -> join $ optionally h (fmap pure m)
+    )
+  $ addPrim
+  $ coerceReform
+  $ reformulate @(ChurchThrowC e m)
+  :: Reformulation (Catch e ': Throw e ': Derivs m) (Optional ((->) e) ': Prims m) (ChurchErrorC e m)
+```
+And we're done with `reformulate`.
+
+`algPrims` is actually easier in comparison. As with `reformulate`, we can begin with repurposing `algPrims` for `ChurchThrowC`:
+```haskell
+coerce (algPrims @(ChurchThrow e m)) :: Algebra (Prims m) (ChurchErrorC e m)
+```
+Now, we need to add a handler for `Optional ((->) e)` onto this. This is done through `powerAlg`:
+```haskell
+powerAlg :: Algebra r m
+         -> (forall x. e m x -> m x)
+         -> Algebra (e ': r) m
+```
+And the handler is based on using `catchE`:
+
+```haskell
+powerAlg (coerce (algPrims @(ChurchThrow e m))) $ \case
+  Optionally h m -> ChurchErrorC $
+    unChurchErrorC m `catchE` (return . h)
+```
+And we're done. The final instance is as follows:
+```haskell
+instance ( Carrier m
+         , Threads (ChurchExceptT e) (Prims m)
+         )
+      => Carrier (ChurchErrorC e m) where
+  type Derivs (ChurchErrorC e m) = Catch e ': Throw e ': Derivs m
+  type Prims  (ChurchErrorC e m) = Optional ((->) e) ': Prims m
+
+  algPrims = powerAlg (coerce (algPrims @(ChurchThrow e m))) $ \case
+    Optionally h m -> ChurchErrorC $
+      unChurchErrorC m `catchE` (return . h)
+
+  reformulate = 
+      weakenReformUnder @'[Optional ((->) e)]
+    $ addDeriv (\case
+        Catch m h -> join $ optionally h (fmap pure m)
+      )
+    $ addPrim
+    $ coerceReform
+    $ reformulate @(ChurchThrowC e m)
+```
+Now, even all of this isn't enough. Since this makes use of a completely new monad transformer in the form of `ChurchExceptT`, you need to make `ThreadsEff` instances for it over all the various primitive effects so that `Threads (ChurchExceptT e) (Prims m)` constraint can actually be useful. You also likely want to make a threading constraint for it. In this case:
+```haskell
+class    (forall e. Threads (ChurchExceptT e) p) => ChurchErrorThreads p
+instance (forall e. Threads (ChurchExceptT e) p) => ChurchErrorThreads p
+```
+This is a lot of boilerplate, and there's no way to avoid it in this case. Of course, if you're using a completely novel monad transformer, you're _probably_ not a typical user, but rather a library writer/contributer and can bear to do it.
