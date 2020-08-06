@@ -30,9 +30,9 @@
 [User-defined primitive effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#user-defined-primitive-effects
 [Effect Newtypes]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#effect-newtypes
 [Making Effects `RepresentationalEff`]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#making-effects-representationaleff
-[Novel Carriers]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#novel-carriers
-[Carrier newtypes]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#carrier-newtypes
-[With novel monad transformers]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#with-novel-monad-transformers
+[Novel Carriers]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#novel-carriers
+[Carrier newtypes]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#carrier-newtypes
+[With novel monad transformers]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#with-novel-monad-transformers
 
 # Effect Reinterpretation
 `in-other-words` provides a variety of tools to introduce effects,
