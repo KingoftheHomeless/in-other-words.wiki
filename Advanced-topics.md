@@ -48,7 +48,8 @@ data Counter m a where
 
 type CounterC m = InterpretSimpleC Counter (StateC Int m)
 
-runCounter :: CounterC m a -> m a
+runCounter :: (Carrier m, Threaders '[ReaderThreads, StateThreads] m p)
+           => CounterC m a -> m a
 runCounter = runState 0 . interpretSimple (\case
   Probe -> state' (\s -> (s+1,s))
   )
@@ -68,7 +69,8 @@ data Counter m a where
 
 type CounterC m = ReinterpretSimpleC Counter '[State Int] (StateC Int m)
 
-runCounter :: CounterC m a -> m a
+runCounter :: (Carrier m, Threaders '[ReaderThreads, StateThreads] m p)
+           => CounterC m a -> m a
 runCounter = evalState 0 . reinterpretSimple (\case
   Probe -> state' (\s -> (s+1,s))
   )
@@ -81,7 +83,6 @@ If you want to introduce effects underneath multiple effects, then `reinterpret`
 you need `IntroC` and `introUnderMany`, and combine them with `interpret`. Here's an example:
 
 ```haskell
-
 type AccumLogC m =
   --              v the top effects of the stack under which new effects are introduced
   IntroUnderManyC '[Tell String, Ask String] '[State String] (
@@ -91,7 +92,8 @@ type AccumLogC m =
   )))
 
 
-runAccumLog :: AccumLogC m a -> m a
+runAccumLog :: (Carrier m, Threaders '[ReaderThreads, StateThreads] m p)
+            => AccumLogC m a -> m a
 runAccumLog
     evalState ""
   . interpretSimple (\case
@@ -126,7 +128,8 @@ type AccumLogC = CompositionC
   , StateC String
   ]
 
-runAccumLog :: AccumLogC m a -> m a
+runAccumLog :: (Carrier m, Threaders '[ReaderThreads, StateThreads] m p)
+            => AccumLogC m a -> m a
 runAccumLog
     evalState ""
   . interpretSimple (\case
@@ -162,7 +165,8 @@ type AccumLogC m a =
      )
   => AccumLogC' s s' m a 
 
-runAccumLog :: AccumLogC m a -> m a
+runAccumLog :: (Carrier m, Threaders '[StateThreads] m p)
+            => AccumLogC m a -> m a
 runAccumLog m =
     evalState ""
   $ interpret (\case
@@ -261,11 +265,11 @@ mainProgram :: Effs
             => m String
 ```
 
-And now, during interpretation, you can interpret `DoSomeConcStuff` in terms of `doSomeConcStuffImplementation`, by using `concToIO` inside of the handler! In order to be able to do that, you need to have access to `m` -- because of `concToIO`'s `MonadBaseControlPure`'s constraint -- but fortunately, `EffHandler`s have the ability to lift values `m` into the hidden carrier inside of the effect handler using `liftBase`.
+And now, during interpretation, you can interpret `DoSomeConcStuff` in terms of `doSomeConcStuffImplementation`, by using `concToIO` inside of the handler! In order to be able to do that, you need to have access to `m` -- because of `concToIO`'s `MonadBaseControlPure IO` constraint -- but fortunately, `EffHandler`s have the ability to lift values `m` into the hidden carrier inside of the effect handler using `liftBase`.
 ```haskell
 runDoSomeConcStuff
   :: ( Eff (Ask GlobalConfig) m
-     , MonadBaseControlPure m
+     , MonadBaseControlPure IO m
      )
   => SimpleInterpreterFor DoSomeConcStuff m
 runDoSomeConcStuff = interpretSimple $ \case
@@ -707,7 +711,7 @@ type ConcToIOC = CompositionC
   , UnliftToFinalC IO
   ]
 
-concToIO :: MonadBaseControlPure m => ConcToIOC m a -> m a
+concToIO :: MonadBaseControlPure IO m => ConcToIOC m a -> m a
 concToIO =
     unliftToFinal
   . reinterpretSimple (\(Conc e) -> send e)
@@ -724,7 +728,7 @@ type ConcToIOC = CompositionC
   , UnliftToFinalC IO
   ]
 
-concToIO :: MonadBaseControlPure m => ConcToIOC m a -> m a
+concToIO :: MonadBaseControlPure IO m => ConcToIOC m a -> m a
 concToIO =
     unliftToFinal
   . unwrapTop
