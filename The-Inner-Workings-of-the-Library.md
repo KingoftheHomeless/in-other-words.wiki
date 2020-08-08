@@ -235,7 +235,7 @@ Although it solves all the problems with `weave`, reformulation into primitives
 does have new issues of its own.
 
 The first is complexity. Unlike first-order effect systems or `weave`-based
-effect systems, _not all interpreters aren't guaranteed to work together_.
+effect systems, _not all interpreters are guaranteed to work together_.
 If a primitive effect is used somewhere which some carrier isn't able to thread,
 then it will generate an (unhelpful!) compile-time error.
 There are often various ways to work around such issues when they occur, such as
