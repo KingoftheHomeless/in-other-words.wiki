@@ -7,6 +7,16 @@
 - ["Could not match type `e0` with ..., `e0` is untouchable"][]
 - ["Could not match type `m` with `n`, `m` and `n` are bound by a quantified context"][]
 
+["Could not deduce `Member`/Overlapping instances for `Member`"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#could-not-deduce-memberoverlapping-instances-for-member
+["Unhandled effect"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#unhandled-effect
+["No instance for"/"Occurs check" when using interpreters]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#no-instance-foroccurs-check-when-using-interpreters
+["No instance for `ThreadsEff`"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#no-instance-for-threadseff
+["No instance for"/"Occurs check" when using interpreters]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#compositionc
+["No instance for `MonadBaseControl`/`MonadCatch`/etc." or "Occurs Check"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#no-instance-for-monadbasecontrolmonadcatchetc-or-occurs-check
+["Could not deduce `Threads`"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#could-not-deduce-threads
+["Could not match type `e0` with ..., `e0` is untouchable"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#could-not-match-type-e0-with--e0-is-untouchable
+["Could not match type `m` with `n`, `m` and `n` are bound by a quantified context"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#could-not-match-type-m-with-n-m-and-n-are-bound-by-a-quantified-context
+
 # "Could not deduce `Member`/Overlapping instances for `Member`"
 ### Symptom
 ```
