@@ -1,5 +1,6 @@
 - ["Could not deduce `Member`/Overlapping instances for `Member`"][]
 - ["Unhandled effect"][]
+- ["Couldn't deduce `s ~ s0`"/"Couldn't match type `m1` with ... because `s` would escape its scope"][]
 - ["No instance for"/"Occurs check" when using interpreters][]
   - ["No instance for `ThreadsEff`"][]
   - ["No instance for `MonadBaseControl`/`MonadCatch`/etc." or "Occurs Check"][]
@@ -9,6 +10,7 @@
 
 ["Could not deduce `Member`/Overlapping instances for `Member`"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#could-not-deduce-memberoverlapping-instances-for-member
 ["Unhandled effect"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#unhandled-effect
+["Couldn't deduce `s ~ s0`"/"Couldn't match type `m1` with ... because `s` would escape its scope"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#couldnt-deduce-s--s0couldnt-match-type-m1-with--because-s-would-escape-its-scope
 ["No instance for"/"Occurs check" when using interpreters]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#no-instance-foroccurs-check-when-using-interpreters
 ["No instance for `ThreadsEff`"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#no-instance-for-threadseff
 ["No instance for"/"Occurs check" when using interpreters]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#compositionc
@@ -18,7 +20,7 @@
 ["Could not match type `m` with `n`, `m` and `n` are bound by a quantified context"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#could-not-match-type-m-with-n-m-and-n-are-bound-by-a-quantified-context
 
 # "Could not deduce `Member`/Overlapping instances for `Member`"
-### Symptom
+### Symptoms
 ```
 * Could not deduce (Member SpecificEffect (Derivs m))
     arising from a use of `specificAction'
@@ -86,9 +88,7 @@ good3 from m = unionize @'[Throw e2, Catch e2] $
 ```
 
 # "Unhandled effect"
-
-### Symptom
-Symptom:
+### Symptoms
 ```
 * Unhandled effect: SpecificEffect
   You need to add an interpreter for it.
@@ -122,9 +122,88 @@ good2 :: ()
 good2 = run $ fmap fst $ runTell @String $ tell "String"
 ```
 
+# "Couldn't deduce `s ~ s0`"/"Couldn't match type `m1` with ... because `s` would escape its scope"
+
+### Symptoms
+```
+* Could not deduce: s ~ s0
+  ...
+  `s' is a rigid type variable bound by
+    a type expected by the context:
+      SomeInterpretVariantReifiedC ...
+```
+OR
+```
+* Couldn't match type `m0'
+                 with `SomeCarrierTypeUsing_s'
+    because type variable `s' would escape its scope
+  This (rigid, skolem) type variable is bound by
+    a type expected by the context:
+      SomeCarrierType
+```
+### Cause
+You've used an interpreter with a higher-ranked type such as `re`/`interpret`, `stateToIO`, or `errorToIO`, partially applied.
+
+### Examples of faulty code
+```haskell
+data Counter :: Effect where
+  Probe :: Counter m Int
+
+type CounterC m a = ReinterpretReifiedC Counter '[State Int] (StateC Int m) a
+
+bad1 :: (Carrier m, Threaders '[StateThreads] m p) => CounterC m a -> m a
+bad1 =
+    evalState 0
+  . reinterpret (\case
+      Probe -> state' $ \s -> (s + 1, s)
+    )
+
+bad2 :: IO ()
+bad2 = runM @IO . fmap snd . stateToIO @Int 0 $ put @Int 1
+```
+
+### Fix:
+Use parenthesis and `$` so that you don't use the interpreter partially applied. Alternatively, use the `-Simple` variant of the offending interpreter, but keep in mind that this emits the threading constraint `Threaders '[ReaderThreads] m p`.
+
+### Examples of fixed code
+```haskell
+data Counter :: Effect where
+  Probe :: Counter m Int
+
+type CounterC m a = ReinterpretReifiedC Counter '[State Int] (StateC Int m) a
+
+good1 :: (Carrier m, Threaders '[StateThreads] m p) => CounterC m a -> m a
+good1 m =
+    evalState 0
+  $ reinterpret (\case
+      Probe -> state' $ \s -> (s + 1, s)
+    )
+  $ m
+
+good2 :: IO ()
+good2 = runM @IO $ fmap snd $ stateToIO @Int 0 $ put @Int 1
+```
+OR
+```haskell
+data Counter :: Effect where
+  Probe :: Counter m Int
+
+type CounterC m a = ReinterpretSimpleC Counter '[State Int] (StateC Int m) a
+
+good1 :: (Carrier m, Threaders '[ReaderThreads, StateThreads] m p) => CounterC m a -> m a
+good1 =
+    evalState 0
+  . reinterpretSimple (\case
+      Probe -> state' $ \s -> (s + 1, s)
+    )
+
+good2 :: IO ()
+good2 = runM @IO . fmap snd . stateToIOSimple @Int 0 $ put @Int 1
+```
+
 # "No instance for"/"Occurs check" when using interpreters
 ## "No instance for `ThreadsEff`"
-### Symptom
+### Symptoms
 ```
 * No instance for (Control.Effect.Internal.Union.ThreadsEff
                         SpecificEffect (SomeMonadTransformer e))
@@ -209,7 +288,7 @@ good3 =
 ```
 
 ## "No instance for `MonadBaseControl`/`MonadCatch`/etc." or "Occurs Check"
-### Symptom
+### Symptoms
 ```haskell
 * No instance for (SpecificTypeClass
                      (ConflictingCarrier RestOfTheCarrierStack))
@@ -271,7 +350,7 @@ bad2 = runM $ errorToIO $ concToIO $ pure ()
 ```
 
 # "Could not deduce `Threads`"
-### Symptom
+### Symptoms
 ```
 * Could not deduce (Control.Effect.Internal.Union.Threads
                       SomeMonadTransformer
@@ -335,7 +414,7 @@ bad2 = evalState @Int 0 (trace "trace")
 ```
 
 # "Could not match type `e0` with ..., `e0` is untouchable"
-### Symptom
+### Symptoms
 ```
 * Couldn't match type `e0' with `SpecificEffect'
     `e0' is untouchable
@@ -363,12 +442,12 @@ Add a type synonym or type application to specify what effect you're interpretin
 
 ### Examples of fixed code
 ```haskell
-bad :: IO ()
-bad = runM @IO $ interpretSimple @(Tell String) (\(Tell str) -> embed $ putStrLn str) $ tell "string"
+good :: IO ()
+good = runM @IO $ interpretSimple @(Tell String) (\(Tell str) -> embed $ putStrLn str) $ tell "string"
 ```
 
 # "Could not match type `m` with `n`, `m` and `n` are bound by a quantified context"
-### Symptom
+### Symptoms
 ```
 * Couldn't match type `m' with `n'
     arising from a use of `someInterpretVariant'
