@@ -16,23 +16,23 @@
   - [Carrier newtypes][]
   - [With novel monad transformers][]
 
-[Effect Reinterpretation]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#effect-reinterpretation
-[Local and Global State Semantics]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#local-and-global-state-semantics
-[`CompositionC`]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#compositionc
-[Split Interpretation]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation
-[Separating incompatible effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#separating-incompatible-effects
-[Removing unnecessary primitive effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#removing-unnecessary-primitive-effects
-[Abstract effect interpretation]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#abstract-effect-interpretation
-[The Various Ways To Interpret Effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#the-various-ways-to-interpret-effects
-[Primitive Effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#primitive-effects
-[Helper primitive effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#helper-primitive-effects
-[Bracket]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#bracket
-[User-defined primitive effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#user-defined-primitive-effects
-[Effect Newtypes]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#effect-newtypes
-[Making Effects `RepresentationalEff`]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#making-effects-representationaleff
-[Novel Carriers]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#novel-carriers
-[Carrier newtypes]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#carrier-newtypes
-[With novel monad transformers]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#with-novel-monad-transformers
+[Effect Reinterpretation]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#effect-reinterpretation
+[Local and Global State Semantics]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#local-and-global-state-semantics
+[`CompositionC`]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#compositionc
+[Split Interpretation]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#split-interpretation
+[Separating incompatible effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#separating-incompatible-effects
+[Removing unnecessary primitive effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#removing-unnecessary-primitive-effects
+[Abstract effect interpretation]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#abstract-effect-interpretation
+[The Various Ways To Interpret Effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#the-various-ways-to-interpret-effects
+[Primitive Effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#primitive-effects
+[Helper primitive effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#helper-primitive-effects
+[Bracket]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#bracket
+[User-defined primitive effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#user-defined-primitive-effects
+[Effect Newtypes]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#effect-newtypes
+[Making Effects `RepresentationalEff`]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#making-effects-representationaleff
+[Novel Carriers]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#novel-carriers
+[Carrier newtypes]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#carrier-newtypes
+[With novel monad transformers]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#with-novel-monad-transformers
 
 # Effect Reinterpretation
 `in-other-words` provides a variety of tools to introduce effects,
@@ -53,13 +53,14 @@ runCounter = runState 0 . interpretSimple (\case
   )
 ```
 This works fine, but it has a problem: the `State` effect here is only intended
-to be used for ´runCounter`, but it's visible to the entire program. That means
-that if the application uses a `State Int´ effect, it can target the `runState`
-in `runCounter`. This could be a nasty source of bugs if there's another `State Int`
+to be used for `runCounter`, but it's visible to the entire program. That means
+that if the application uses a `State Int` effect, it's possible it could target the
+`runState` in `runCounter`.
+This could be a nasty source of bugs if there's another `State Int`
 effect later down the line that gets interfered with because of that.
 
 The solution is to introduce the `State` effect instead. When you want to introduce
-effects under  one effect, `reinterpret` and friends work best:
+effects under one effect that you're interpreting, `reinterpret` and friends work best:
 
 ```haskell
 data Counter m a where
@@ -107,7 +108,7 @@ thus making that effect invisible to the rest of the program.
 
 ## `CompositionC`
 There are two problems with `CounterC` and `AccumLogC`:
-* It's made up with multiple monad transformers, so if you want to lift `m` to `AccumLogC m`/`CounterC m`, you need to use `lift` multiple times.
+* They're made up of multiple monad transformers, so if you want to lift `m` to `AccumLogC m`/`CounterC m`, you need to use `lift` multiple times.
 * Because the monad transformers are discrete, a nefarious user could, say, create an evil `StateC String m`/`StateC Int m` value, lift it a couple of times, and then
 pass it into `runAccumLog`/`runCounter`, which then won't do the right thing.
 
@@ -195,7 +196,7 @@ mainProgram = (put "global" >> throw ()) `catch` \() -> return ()
 main :: Either () String
 main = run $ runError @() $ execState "local" $ mainProgram
 ```
-`State String` has local state semantics relative to `Error ()`, and `Error ()` has global state semantics relative to `State String`
+`State String` has local state semantics relative to `Error ()`, and `Error ()` has global state semantics relative to `State String`.
 
 In this case, that means that exceptions thrown will _revert_ changes to the state up until the nearest enclosing `catch`. So `main == Right "local"`.
 
@@ -216,7 +217,7 @@ Effects interpreted in terms of the final monad are always global relative to ef
 If two effects are both interpreted in terms of the final monad, then state semantics depend on the final monad. For example, when using `stateToIO` and `errorToIO`, the `State` effect always has global state semantics relative to the `Error` effect.
 
 # Split Interpretation
-Split interpretation is a trick that allows to side-step the most serious problems you may run into when using interpreters. Split interpretation is called such because it relies on splitting the interpretation stack into multiple branches.
+Split interpretation is a trick that allows you to side-step the most serious problems you may run into when using interpreters. Split interpretation is called such because it relies on splitting the interpretation stack into multiple branches.
 
 ## Separating incompatible effects
 
@@ -240,7 +241,7 @@ main =
   $ mainProgam
 ```
 
-You don't need to make use of `Cont` in `doSomeConcStuff`, and you don't need `Conc` in `mainProgram` except for `doSomeConcStuff`, so the two effects will never interact; and yet, `in-other-words` won't allow it because you can't prove that.
+You don't need to make use of `Cont` in `doSomeConcStuff`, and you don't need `Conc` in `mainProgram` except for `doSomeConcStuff`, so the two effects will never interact; and yet, `in-other-words` won't allow you to use both because you can't actually prove that.
 
 Split interpretation provides you with a way to do just that. The trick is to create an effect for `doSomeConcStuff`, and use that in `mainProgram`:
 
@@ -263,7 +264,7 @@ mainProgram :: Effs
             => m String
 ```
 
-And now, during interpretation, you can interpret `DoSomeConcStuff` in terms of `doSomeConcStuffImplementation`, by using `concToIO` inside of the handler! In order to be able to do that, you need to have access to `m` -- because of `concToIO`'s `MonadBaseControlPure IO` constraint -- but fortunately, `EffHandler`s have the ability to lift values `m` into the hidden carrier inside of the effect handler using `liftBase`.
+And now, during interpretation, you can interpret `DoSomeConcStuff` in terms of `doSomeConcStuffImplementation`, by using `concToIO` inside of the handler! In order to be able to do that, you need to have access to `m` -- because of `concToIO`'s `MonadBaseControlPure IO` constraint -- but fortunately, `EffHandler`s have the ability to lift values of `m` to the hidden carrier inside of the effect handler by using `liftBase`.
 ```haskell
 runDoSomeConcStuff
   :: ( Eff (Ask GlobalConfig) m
@@ -329,8 +330,8 @@ mainProgram = do
   (endLocalState, res) <- runState initLocalState doLocalStateStuff
   ...
 ```
-The use of `runState` here is painful. It generates a threading constraint that needs to be threaded throughout the program, and may end up not being satisfied due to some primitive effect down the line, and chooses a specific implementation of a state interpreter at the use-site, when all it cares about is having the ability to run state locally.
-A work-around to fix this is to make `doLocalStateStuff` -- with its initial and final state -- be made into a new effect.
+The use of `runState` here is painful. It generates a threading constraint that needs to be propagated throughout the program, and may end up not being satisfied due to some primitive effect down the line. It also chooses a specific implementation of a state interpreter at the use-site, when all the program really cares about is having the ability to run state locally in some way.
+A workaround to this issue is to make `doLocalStateStuff` -- taking its initial state and returning the final state -- into a new effect.
 
 ```haskell
 data DoLocalStateStuff :: Effect where
@@ -378,7 +379,7 @@ main =
   $ mainProgam
 ```
 
-Note that unlike the other examples, these interpretations don't make use of `liftBase`, meaning `DoLocalStateStuff` could be higher-order if it needs to be (using `lift` in the interpretation as necessary). This doesn't work for all effects, however: `errorToIO` has a `MonadCatch` constraint, so if we, say, instead had `DoLocalErrorStuff` and wanted `doLocalErrorStuffToIO`, then it _would_ need to use `liftBase`, so `DoLocalErrorStuff` better not be higher-order.
+Note that unlike the other examples, these interpretations don't make use of `liftBase`, meaning `DoLocalStateStuff` could be higher-order if it needs to be (using `lift` in the interpretations as necessary). This doesn't work for all effects, however: `errorToIO` has a `MonadCatch` constraint, so if we, say, instead had `DoLocalErrorStuff` and wanted `doLocalErrorStuffToIO`, then it _would_ need to use `liftBase`, so `DoLocalErrorStuff` better not be higher-order.
 
 Split interpretation can be used to solve both the problems of incompatible effects and local interpretations simultaneously. `NonDet` is another effect which can't gel with `Conc`, but if you only need it within a region, you can do this:
 
@@ -425,15 +426,16 @@ main =
 The library offers three main ways to interpret effects. For derived effects, there is `interpret`, `interpretSimple`, and `interpretViaHandler`/`Handler`.
 They all serve the same purpose, so why are there three of them?
 
-Ideally, there wouldn't be: `interpret` should be all that's necessary, but the thing complicating it is that `interpret` has a higher-rank type. This is because `interpret` needs to makes use of reflection in order to reify the provided interpreter to the constraint-level so that the carrier for `interpret` may make use of it. But because of this, the carrier is enclosed within a `forall` to make this reflection safe.
+Ideally, there wouldn't be: `interpret` should be all that's necessary, but the thing complicating it is that `interpret` has a higher-rank type. This is because `interpret` needs to makes use of [reflection](https://hackage.haskell.org/package/reflection) in order to reify the provided interpreter to the constraint-level so that the carrier for `interpret` may make use of it. But because of this, the carrier is enclosed within a `forall` to make this reflection safe.
+
 The reason this matters is that higher-rank types are hell for type inference, and because of that `interpret` can't be used partially applied. You can't make an interpreter out of `interpret` and then compose it with other interpreters using `.`, `&`, or anything else of that nature. Your only options are parenthesis and `$`. 
 
 `interpretSimple` and `interpretViaHandler` serves as alternatives because of this problem. `interpretSimple` has a very similar signature to `interpret`, but makes use of `ReaderT` to make the handler available to the carrier. This makes it possible to use partially applied, but is significantly less performant, and also incurs a `ReaderThreads` threading constraint. With `interpretViaHandler` you provide the handler via an instance of the type class `Handler`. This is as performant as `interpret`, and doesn't require a higher-ranked type -- however, since the handler is separated from the 
 interpreter, you can't use values of the environment inside of the handler, which matters when you want your interpreter to take additional arguments. Making `Handler` instances also typically requires enabling `UndecidableInstances`.
 
-Because of this, `in-other-words` makes use of `interpretViaHandler` for its interpreters as much as possible -- and for every interpreter where `interpretViaHandler` can't be used, it provides both a regular variant that makes use of `interpret` internally, and a variant that makes use of `-Simple` internally.
+Because of this, `in-other-words` makes use of `interpretViaHandler` for its interpreters as much as possible -- and for every interpreter where `interpretViaHandler` can't be used, it provides both a regular variant that makes use of `interpret` internally, and a variant that makes use of `interpretSimple` internally.
 
-**For inexperienced users or users where performance is secondary, then `interpretSimple` is typically the better choice.**
+**For inexperienced users or users where performance is secondary, then `interpretSimple` and `-Simple` variants of interpretations are typically the better choices.**
 
 The reason why `interpret` gets to be called `interpret` (instead of having `interpretSimple` be called `inteprret` and `interpret` be called, say, `interpretFast`) is the hope that [quick look impredicativity](https://github.com/ghc-proposals/ghc-proposals/blob/master/proposals/0274-quick-look-impredicativity.rst) will solve the issues with `interpret`, at which point it may become the go-to instead of `interpretSimple`.
 
@@ -454,6 +456,8 @@ Sometimes, users also needs higher-order access to the current monad for the int
 **However, interpreting user-defined effects as primitives is problematic, because primitive effects suffer from the _O(n<sup>2</sup>)_**
 **instances problem**. In fact, the hope is that users _never_ have to do this. Instead, if the need arises, users are
 intended to make use of _helper primitive effects_ to gain the power they need to interpret their own effects.
+
+You can gain access to various combinators involving primitive effects by importing `Control.Effect.Primitive`.
 
 ## Helper primitive effects
 
@@ -540,7 +544,7 @@ catch' m h = try' m >>= either h return
 ```
 
 Let's use `Optional ((->) e)` as our primitive effect instead. We'll interpret `Catch` in terms of it, and then
-interpret `Optional ((->) e)`  using `interpretPrimSimple` in terms of `MonadCatch`'s `C.catch`:
+interpret `Optional ((->) e)`  using `interpretPrimSimple` in terms of `MonadCatch`'s `catch`:
 ```haskell
 type ErrorAsExcC e = CompositionC
  '[ ReinterpretSimpleC (Catch e) '[Optional ((->) e)]
@@ -561,8 +565,8 @@ runErrorAsExc =
     )
   . runComposition
 ```
-By using `Optional` as our primitive effect, we still gain the access to the current monad as
-needed without having to treat `Catch` as a primitive effect: only `Optiona`, which already
+By using `Optional` as our primitive effect, we still gain the access to the current monad we need
+without having to treat `Catch` as a primitive effect: only `Optional`, which already
 has `ThreadsEff` instances defined for it. This scales to your own user-defined effects,
 and you may choose as powerful helper primitive effects as you need to interpret them (but as weak as possible
 so that you may use a larger variety of interpreters in your program).
@@ -601,18 +605,18 @@ It's because of these issues that `Regional` and `Optional` are as general as th
 ### Bracket
 Bracket can also be used as a helper primitive effect.
 Of special note is the interpreter `runBracketLocally`, which is rather unusual. Unlike most interpreters
-of a primitive effect, `runBracketLocally` makes no use of its direct access to the current monad;
-it interprets a use of `Bracket` the same bracker `ignoreBracket` does. The difference is that since it
+of a primitive effect, `runBracketLocally` makes no use of its direct access to the current monad:
+it interprets a use of `Bracket` the same way `ignoreBracket` does. The difference is that since it
 establishes `Bracket` as a primitive effect, carriers need to thread it -- and carriers that thread
 `Bracket` are expected to invoke the destructor if they were to make any abortive computations of their own.
-For example `ExceptT e` threads `Bracket` by making sure to invoke the destructor even if the `use` portion
+For example, `ExceptT e` threads `Bracket` by making sure to invoke the destructor even if the `use` portion
 of `generalBracket` returns `Left e`.
-Because of that, altough on the surface, `runBracketLocally` does nothing, by forcing carriers to thread
-its uses of the `Bracket` effect, it effectively protects agains abortive computations of any effect _local_
+Because of that, although `runBracketLocally` does nothing on the surface, by forcing carriers to thread
+its uses of the `Bracket` effect it effectively protects against abortive computations of any effect _local_
 relative to it. Hence the name `runBracketLocally`.
 
 An interesting example of `runBracketLocally` is how it can be used to make
-a valid interpretation of `Writer s` using it and `runState`:
+a safe interpretation of `Writer s` using `runBracketLocally` and `runState`:
 
 ```haskell
 type WriterUsingStateBracketC s = CompositionC
@@ -659,7 +663,7 @@ runWriterUsingStateBracket =
   . runComposition
 ```
 In order to interpret `Listen` and `Pass`, `runWriterUsingStateBracket` temporarily
-resets the state to `mempty` so that it may observe how the provided computation modifies it.
+resets the state to `mempty` so that it may observe how the argument computation modifies it.
 This would be unsafe without `runBracketLocally`: the computation may throw an exception of a local effect,
 and then the state will never get restored (exceptions of global effects don't matter since they would revert
 the state anyway, since we're interpreting the state using `runState`).
@@ -686,7 +690,6 @@ that are able to thread your effect. The only problem is that those `ThreadsEff`
 of boilerplate, and when writing them, you'll be living in the bad old days of `mtl` at its worst. 
 
 # Effect Newtypes
-
 You may want to make effects that act as newtypes of other effects. `in-other-words` provides the `Control.Effect.Newtype` module for that purpose. As an example of an effect newtype, `Conc` is just a newtype of `Unlift IO`:
 ```haskell
 newtype Conc m a = Conc (Unlift IO m a)
@@ -697,7 +700,7 @@ You can create actions of the newtype by making use of `wrapWith`:
 ```haskell
 import qualified Control.Concurrent.Async as A
 
-async :: Eff Conc m => m a -> m (Async a)
+async :: Eff Conc m => m a -> m (A.Async a)
 async m = wrapWith Conc $ unlift $ \lower -> A.async (lower (lift m))
 ```
 (`lift` is necessary since `wrapWith` is actually an interpreter for a carrier that gives you temporary access to the wrapped effect)
@@ -744,6 +747,7 @@ newtype Conc m a = Conc (Unlift IO m a)
 
 `RepresentationalEff` is the minimal requirement for an effect to be an effect: it means that the effect `e m a` is representational in `m`, meaning if you have monads `m` and `n` that have the same internal representation, then `e m a` and `e n a` have the same internal representation.
 What this in essence corresponds to is that you put no constraints upon `m` in your effect, and `m` is not present in the returned value of an action of the effect.
+
 GHC derives `RepresentationalEff` automatically for any effects, so you never have to make instances of your own. It could happen, however, that some effect you define will turn out to not be representational in `m`. What do you do then?
 
 You can check if your effect is representational by checking `:info YourEffect` in GHCi. If you get a `type role` message where the second-to-last parameter says `nominal`, then your effect is _not_ representational. Otherwise, it is. For example:
@@ -809,12 +813,12 @@ zippy ma mb = send (Zippy ma mb)
 ```
 
 # Novel Carriers
-If the mix of `InterpretC`, `IntroC`, `CompositionC` and friends aren't good enough for your purposes, you may want to look into creating your own carriers. This can get surprisingly difficult, so try to primarily use the existing tools.
+If the mix of `InterpretC`, `IntroC`, `CompositionC` and friends aren't good enough for your purposes, you may want to look into creating your own carriers. This can get surprisingly difficult, so try to primarily use the tools offered in `Control.Effect`.
 
 The tools needed to create your own `Carrier` instances are offered in `Control.Effect.Carrier`.
 
 ## Carrier newtypes
-Defining `Carrier` instances for simple newtypes of existing carriers are relatively easy, but tedious. No matter what the newtype is, you will want to derive as many as possible of the type classes that users or interpreters in `in-other-words` may make use of. `Control.Effect.Carrier` re-exports the names of following type classes for the purposes of newtype deriving:
+Defining `Carrier` instances for simple newtypes of existing carriers is relatively easy, but tedious. No matter what the newtype is, you will want to derive as many as possible of the type classes that users or interpreters in `in-other-words` may make use of. `Control.Effect.Carrier` re-exports the names of the following type classes for the purposes of newtype deriving:
 ```haskell
   Alternative, MonadPlus
 , MonadFix, MonadFail, MonadIO
@@ -823,16 +827,13 @@ Defining `Carrier` instances for simple newtypes of existing carriers are relati
 , MonadTrans, MonadTransControl
 ```
 
-Deriving `Carrier` may require additional measures.
-
-In the simple case of:
+Deriving `Carrier` may require additional measures. In the simple case of:
 ```haskell
 newtype NewtypeWrapperC m a = NewtypeWrapperC (m a)
 ```
-You can simply newtype-deriving `Carrier`. `Control.Effect.Carrier` also exports `IdentityT` so you can derive `MonadTrans` and `MonadTransControl` `via IdentityT` for these kinds of newtype wrappers.
+You can simply newtype-derive `Carrier`. `Control.Effect.Carrier` also exports `IdentityT` so you can derive `MonadTrans` and `MonadTransControl` `via IdentityT` for these kinds of newtype wrappers.
 
 For newtypes that transform the wrapped `m`, things get more complicated. For example, for:
-
 ```haskell
 newtype ErrorStateC m a = ErrorStateC (ErrorC String (StateC Int m))
 ```
@@ -843,11 +844,12 @@ deriving newtype instance (Carrier m, Threaders '[ErrorThreads, StateThreads] m 
 ```
 
 
-You may want to define a `Carrier` instance manually, instead of deriving it. How to do this is explored in the next section. 
+You may want to define a `Carrier` instance manually, instead of deriving it. This is explored in the next section. 
 
 ## With novel monad transformers
 If you want to create a `Carrier` that is not a simple newtype over an existing carrier, but uses a novel monad transformer, then you need to make a `Carrier` instance manually.
-A `Carrier m` must define the associated derived effects `Derivs m` and primitive effects `Prims m` corresponding to the carrier, as well as the two methods `algPrims` and `reformulate`. For further reading, see [The inner workings of the library](https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#implementation). 
+
+A `Carrier m` must define the associated derived effects `Derivs m` and primitive effects `Prims m` corresponding to the carrier, as well as the two methods `algPrims` and `reformulate`. For further reading, see [The Inner Workings of the Library](https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#implementation). 
 
 We'll be exploring how to make two carriers, both based on the underlying monad transformer:
 ```haskell
@@ -873,9 +875,9 @@ catchE m h = ChurchExceptT $ \left right ->
 ```
 
 One of the `Carrier`s will be `ChurchThrowC`, which simply implements the `Throw` effect, and the other `Carrier` will be `ChurchErrorC`, which expands on `ChurchThrowC` 
-by also providing a `Catch` effect. The differeces between these will be that `ChurchThrowC` will also impose a primitive effect in order to perform its catches.
+by also providing a `Catch` effect. The reason why these are seperated is that `ChurchErrorC` will also impose a primitive effect in order to perform its catches.
 
-Starting with `ChurchErrorC`:
+Starting with `ChurchThrowC`:
 ```haskell
 newtype ChurchThrowC e m a = ChurchThrowC {
     unChurchThrowC :: ChurchExceptT e m a
@@ -915,12 +917,8 @@ First of all, we have `liftReform`, which allows you to lift the monad parameter
 ```
 liftReform (reformulate @m) :: Reformulation (Derivs m) (Prims m) (ChurchThrowC e m)
 ```
-its implementation is very simple:
-```
-liftReform reform = \n alg u -> reform (n . lift) alg u
-```
 
-Now, we need to add `Throw e` as a derived effect. `addDeriv` is an analogue to `intepretSimple` that allows you to do this. Its type signature:
+Now, we need to add `Throw e` as a derived effect. `addDeriv` is an analogue to `intepretSimple` that allows you to do this. Its type signature is:
 ```haskell
 addDeriv :: ( RepresentationalEff e
             , Monad m
@@ -936,7 +934,7 @@ addDeriv :: ( RepresentationalEff e
          -> Reformulation r p m
          -> Reformulation (e ': r) p m
 ```
-Note the similarity between the type signature of `addDeriv` and `interpretSimple` (with `EffHandler`). In particular, note the `MonadBase m z` constraint inside the handler, which allows you to lift first-order operations. We can use this to lift `throwE` as defined earlier:
+Don't be overwhelmed: it's similar to the type signature of `interpretSimple` (with `EffHandler`). In particular, note the `MonadBase m z` constraint inside the handler, which allows you to lift first-order operations. We can use this to lift `throwE` as defined earlier:
 ```haskell
     addDeriv (\case
       Throw e -> liftBase $ ChurchThrowC $ throwE e
@@ -964,7 +962,7 @@ where `Algebra` is a type synonym:
 type Algebra r m = forall x. Union r m x -> m x
 ```
 
-If we were simply dealing with a newtype of `m`, we could set `algPrims = coerce (algPrims @m)`, but since we're transforming `m`, it's not quite that simple. In fact, it's clear that this can't be done with what we currently have access to. This is the problem with primitive effects: their handlers need to be threaded on a carrier-by-carrier basis.
+If we were simply dealing with a newtype of `m`, we could set `algPrims = coerce (algPrims @m)`, but since we're transforming `m`, it's not quite that simple. In fact, it's clear that this can't be done with what we currently have access to. This is the problem with primitive effects: their handlers need to be lifted on a carrier-by-carrier basis.
 
 This is gone about by defining `ThreadsEff` instances for the relevant monad transformer and each relevant effect. So in order to lift `algPrims`, we need to establish that `ThreadsEff` instances exist for the relevant monad transformer for each effect of `Prims m`. `Threads` does just that, and provides:
 ```haskell
@@ -997,7 +995,7 @@ instance ( Carrier m
 
 And we're done.
 
-Now, let's move on to `ChurchErrorC`. As shown in [Helper primitive effects](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics/helper-primitive-effects), we need a primitive effect, since we're not interpreting the higher-order `Catch` in terms of other effects, and `Optional ((->) e)` is the perfect pick:
+Now, let's move on to `ChurchErrorC`. As shown in [Helper primitive effects](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics/helper-primitive-effects), we need a primitive effect, since we're not interpreting the higher-order `Catch` in terms of other effects, and `Optional ((->) e)` is the perfect pick:
 ```haskell
 instance ( Carrier m
          , Threads (ChurchExceptT e) (Prims m)
@@ -1032,11 +1030,11 @@ And now we're free to add `Catch e` as a derived effect, which makes use of `Opt
   $ reformulate @(ChurchThrowC e m)
   :: Reformulation (Catch e ': Optional ((->) e) ': Throw e ': Derivs m) (Optional ((->) e) ': Prims m) (ChurchErrorC e m)
 ```
-Now we're almost there, but we shouldn't expose that `Optional ((->) e)` as a derived effect; we needed it as such to interpret `Catch`, but to the outside user, it should only be visible as a primitive effect. To that end, we can make use of `weakenReformUnderMany`, which allows us to remove derived effects from a reformulation:
+Now we've provided both `Throw` and `Catch` as derived effects, but the type signature still isn't quite what we need it to be. We shouldn't expose that `Optional ((->) e)` as a derived effect; we needed it as such to interpret `Catch`, but to the outside user, it should only be visible as a primitive effect. To that end, we can make use of `weakenReformUnderMany`, which allows us to remove derived effects from a reformulation:
 ```haskell
                        -- v What effects to remove
     weakenReformUnderMany @'[Optional ((->) e)] @'[Catch e]
-                                              -- ^ The top effects of the stack before the effects
+                                              -- ^ The top effects of the stack before the effects to remove
   $ addDeriv (\case
       Catch m h -> join $ optionally h (fmap pure m)
     )
@@ -1098,7 +1096,7 @@ instance ( Carrier m
     $ coerceReform
     $ reformulate @(ChurchThrowC e m)
 ```
-Now, even all of this isn't enough. Since this makes use of a completely new monad transformer in the form of `ChurchExceptT`, you need to make `ThreadsEff` instances for it over all the various primitive effects so that `Threads (ChurchExceptT e) (Prims m)` constraint can actually be useful. You also likely want to make a threading constraint for it. In this case:
+Although the instance is done, this still isn't enough to use these carriers in practice. Since the two carriers make use of a completely new monad transformer in the form of `ChurchExceptT`, you need to define `ThreadsEff` instances for it over all the various primitive effects so that the `Threads (ChurchExceptT e) (Prims m)` constraint can actually be satisfied. You also likely want to make a threading constraint for it, which the interpreters making use of these carriers should emit. In this case, the threading constraint should be:
 ```haskell
 class    (forall e. Threads (ChurchExceptT e) p) => ChurchErrorThreads p
 instance (forall e. Threads (ChurchExceptT e) p) => ChurchErrorThreads p
