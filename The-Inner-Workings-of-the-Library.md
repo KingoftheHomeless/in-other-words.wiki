@@ -15,7 +15,7 @@
 [Description]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#description
 [Implementation]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#implementation
 [Issues]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#issues
-[Carrier Class vs. Free Monad]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#issues
+[Carrier Class vs. Free Monad]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#carrier-class-vs-free-monad
 [What about `eff`?]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#what-about-eff
 
 # Background
