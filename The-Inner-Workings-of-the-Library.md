@@ -22,9 +22,9 @@
 
 ## First-order and higher-order effects
 
-Effect systems typically differentiate between first-order/algebraic effects and higher-order effects.
+Effect systems typically differentiate between first-order/algebraic effects and higher-order effects:
 
-* Higher-order effects have one or more higher-order actions; actions that take
+* Higher-order effects have one or more higher-order actions: actions that take
 computations of the monad as arguments. For example, `Error` has
 [`catch`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Error-Class.html#catchError),
 and `Reader` has [`local`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Reader-Class.html#v:local),
@@ -57,16 +57,17 @@ In this manner, first-order and algebraic effects are the same kinds of effects.
 [`listen`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Writer-Class.html#v:listen). 
 Something else is needed to lift such actions. Some effect systems, like
 [`freer-simple`](https://github.com/lexi-lambda/freer-simple),
-don't even bother, since supporting higher-order effects comes at an inevitable
+don't even bother with higher-order effect, since supporting them comes at an inevitable
 complexity cost.
 
 ## `weave` and its problems
 
-In 2014, Nicholas Wu et. al. published
+In 2014, Nicholas Wu et. al. authored
 [Effect Handlers in Scope](https://www.cs.ox.ac.uk/people/nicolas.wu/papers/Scope.pdf),
 which details an abstraction that may be used to implement higher-order effects.
 This abstraction, which I call the `weave` abstraction for lack of a better name,
-demands that every effect supports an operation called `weave`.
+demands that every effect supports an operation called `weave`
+(or at least, the typical implementation of it does).
 Roughly, `weave` allows for _threading statefulness_ through every action of
 the effect, as long as that state can be represented through a functor.
 
@@ -121,13 +122,13 @@ to define for the user than they need to be.
 
 # Reformulation into Primitives
 ## Description
-`in-other-words` was developed in order to show-case a new approach to support
+`in-other-words` was developed in order to showcase a new approach to support
 higher-order effects with none of the problems of `weave`.
 
 `in-other-words` doesn't make use of a singular mechanism similar to `weave` which
 would be able to generically lift handlers of higher-order effects: you can't have such
 a mechanism and still be able to express every effect. 
-Instead, `in-other-words` an approach more in line to the one `mtl` uses:
+Instead, `in-other-words` uses an approach more in line to that of `mtl`:
 higher-order effects need to be lifted on a carrier-by-carrier basis.
 
 The issue with this approach is the infamous _O(n<sup>2</sup>)_ instances problem: _O(n<sup>2</sup>)_ instances are necessary over _n_ effects in order for every
@@ -163,10 +164,10 @@ program_ (and not every primitive effect in existence).
 * There are almost no limits to what effects may be expressed; as noted in the
 readme, the only requirement is that every effect must be _representational_
 in the monad parameter.
-* Effects -- whether they are first- or higher-order -- are as easy to interpret
+* Derived effects -- whether they are first- or higher-order -- are as easy to interpret
 as for any first-order effect system.
 
-The approach is also the origin of `in-other-words`' name, since it's built
+`in-other-words` is also named after this approach, since it's built
 around describing effects in terms of other effects.
 
 ## Implementation
@@ -265,22 +266,22 @@ code: there is no system for abstract effect handlers which application code
 may make use of and whose implementation can be decided later down the line.
 
 Although this issue does present a problem, it has a very nice workaround
-in the form of [_split interpretation_](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation). However, it still merits further
-investigation about if there's something more that can be done about it.
+in the form of [_split interpretation_](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation).
+However, the issue still merits further investigation to see if there's something more that can be done about it.
 A system for abstract effect handlers was actually developed together
 with the rest of the library, but was ultimately not included due to its
 complexity and all-around ugliness.
 
 At the moment, the hope is that problematic interpreters are very rarely needed
 within application code -- and when they are, the hope is that split interpretation
-can be used as a work-around -- and if not, the hope is that you're able to use the pure
+can be used as a workaround -- and if not, the hope is that you're able to use the pure
 interpreters that emit threading constraints without those threading constraints
-rejecting some primitive effect later down the road .
+rejecting some primitive effect later down the road.
 
 # Carrier Class vs. Free Monad
-Like `fused-effects`, and unlike `polysemy` and `freer-simple`, `in-other-words`
-mechanisms make use of a class of effect carriers rather than a free monad.
-Unlike `fused-effects`, that choice was not because of performance reasons --
+Like `fused-effects`, and unlike `polysemy` and `freer-simple`, `in-other-words`'
+central mechanism is a class of effect carriers rather than a free monad.
+Unlike `fused-effects`, that choice was not motivated by performance concerns --
 rather, it's because the ability to place additional constraints on the carrier
 is very valuable for certain interpreters.
 
@@ -291,7 +292,7 @@ Instead, `BaseControl` would have to be interpreted at the very end together
 with `runM`; but since `BaseControl` is a primitive effect, its interpretation
 would have to be separate from `runM` so it doesn't cause issues when it's not
 needed, so you'd have `runM` and `runMBaseControl`. You'd need to do the same
-thing with every primitive effect that somehow relies on the final monad,
+thing with every primitive effect that could somehow rely on the final monad,
 so you'd also have `runMUnlift`, `runMRegional`, `runMFix` etc. together with
 combinations thereof! It'd be a horrible mess. Having access to the underlying
 monad so we may place constraints on it fixes all that, and makes 
@@ -299,7 +300,7 @@ monad so we may place constraints on it fixes all that, and makes
 more powerful to boot.
 
 In addition, interpretation wouldn't have as nice of a story using free
-monads. You want to operate on a free monad inside of the handler,
+monads. You'd want to operate on a free monad inside of the handler,
 just like everywhere else -- but since handlers need to be able to operate on
 any monad able to implement the same effects as the ones currently in scope,
 that becomes problematic. You need some way to offer a free monad the user
