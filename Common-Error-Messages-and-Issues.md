@@ -41,7 +41,7 @@ OR
 
 ### Cause
 This typically happens when you have a missing membership constraint for an effect
-you're using, _or_ usages of an effect is ambigiuous within the code.
+you're using, _or_ uses of an effect is ambiguous within the code.
 
 A rarer cause for the "overlapping instances" message is that you have a polymorphic
 effect on top of the effect stack, and GHC can't figure out if it should use that or
@@ -67,7 +67,7 @@ bad3 from m = unionize @'[Throw e2, Catch e2] $
 Add an `Eff` or `Effs` constraint to gain access to the effect you're using. In the case of ambiguous usage,
 use type applications to specify the particular type.
 
-In the case of overlapping instances when using polymorphic effects, type applications or uses of 'intro1'
+In the case of overlapping instances when using polymorphic effects, type applications or uses of `intro1`
 are typically enough to disambiguate uses.
 
 ### Examples of fixed code:
@@ -99,7 +99,7 @@ Just what the message says. Your application code or your interpreters are makin
 you haven't added an interpreter for.
 
 If you think you have an interpreter for the effect the message is complaining about, then this could be because
-of ambiguity of what effect you're interpreting when using that interpreter. To see what effects are currently in scope for your program, you can use the `debugEffects` placeholder action from `Control.Effect.Debug`.
+there's ambiguity in what effect you're interpreting when using that interpreter. To see what effects are currently handled by your interpreter stack, you can use the `debugEffects` placeholder action from `Control.Effect.Debug`.
 
 ### Examples of faulty code
 ```haskell
@@ -130,7 +130,7 @@ good2 = run $ fmap fst $ runTell @String $ tell "String"
   ...
   `s' is a rigid type variable bound by
     a type expected by the context:
-      SomeInterpretVariantReifiedC ...
+      SomeCarrierTypeC ...
 ```
 OR
 ```
@@ -250,8 +250,8 @@ is gone by the time the conflicting interpreter is used. Note however that due t
 Otherwise, it's often possible to swap the conflicting interpreter with another that doesn't conflict with the
 used primitive effect.
 
-If neither of these solve the problem, then it's possible the two effects of each respective interpreter
-are fundamentally incompatible. In that case, you may be able to seperate their uses in such a way that the
+If neither of these solutions can be used, then it's possible the two effects of each respective interpreter
+are fundamentally incompatible. In that case, you may be able to separate their uses in such a way that the
 program as a whole can still be supported, using [Split Interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation).
 
 ### Examples of fixed code
@@ -302,11 +302,13 @@ OR
 ```
 
 ### Cause
-This happens when you're using an interpreter that places a constraint on the remaining carrier,
+This happens when you're using an interpreter that places a constraint on the remaining carrier stack,
 but you're using interpreters after that interpreter whose carriers can't satisfy that constraint.
+The error message typically tells you the interpreter that places the constraint,
+and what carrier can't satisfy the constraint.
 
 The second symptom happens specifically when you're using an interpreter with a `MonadPaseControlPure`
-constraint, and it GHC can't prove `x ~ StM m x`.
+constraint, and GHC can't prove `x ~ StM m x`.
 
 ### Examples of faulty code
 ```haskell
@@ -343,8 +345,8 @@ Just like with `No instance for ThreadsEff`, the potential solutions are:
 good1 :: IO (String, [()])
 good1 = runM @IO $ writerToIO @String $ runLogic $ pure ()
 
-bad2 :: IO (Either String ())
-bad2 = runM $ errorToIO $ concToIO $ pure ()
+good2 :: IO (Either String ())
+good2 = runM $ errorToIO $ concToIO $ pure ()
 
 -- good3 is the same as in "No Instance For 'ThreadsEff'"
 ```
@@ -362,7 +364,7 @@ bad2 = runM $ errorToIO $ concToIO $ pure ()
 This happens when you're using an interpreter inside of polymorphic code (application code or an interpreter)
 that emits a threading constraint without providing that threading constraint as a given.
 
-This is particularly common when using 'interpretSimple', which emits a `ReaderThreads` threading constraint.
+This is particularly common when using `interpretSimple`, which emits a `ReaderThreads` threading constraint.
 
 ### Examples of faulty code
 ```haskell
@@ -426,8 +428,11 @@ bad2 = evalState @Int 0 (trace "trace")
 ```
 
 ### Cause
-You're using 'interpret' or one of its friends, and you didn't specify what effect you're interpreting
+You're using `interpret` or one of its friends, and you didn't specify what effect you're interpreting
 through a type signature or a type application.
+
+Note that with `reinterpret` and friends, the _second_ type application specifies the effect interpreted,
+and not the first.
 
 This happens due to a GHC bug: GHC can't infer what the effect is from the handler alone.
 
@@ -462,7 +467,7 @@ You've defined an effect which isn't `RepresentationalEff`, i.e. it's not repres
 
 You can check this by checking `:i YourEffect` in GHCi.
 If a `type role` message shows up where the next-to-last parameter is listed as nominal, then your
-effect isn't 'RepresentationalEff'.
+effect isn't `RepresentationalEff`.
 
 ### Examples of faulty code
 ```haskell
