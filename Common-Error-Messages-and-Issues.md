@@ -1,0 +1,397 @@
+- ["Could not deduce `Member`/Overlapping instances for `Member`"][]
+- ["Unhandled effect"][]
+- ["No instance for"/"Occurs check" when using interpreters][]
+  - ["No instance for `ThreadsEff`"][]
+  - ["No instance for `MonadBaseControl`/`MonadCatch`/etc." or "Occurs Check"][]
+- ["Could not deduce `Threads`"][]
+- ["Could not match type `e0` with ..., `e0` is untouchable"][]
+- ["Could not match type `m` with `n`, `m` and `n` are bound by a quantified context"][]
+
+# "Could not deduce `Member`/Overlapping instances for `Member`"
+### Symptom
+```
+* Could not deduce (Member SpecificEffect (Derivs m))
+    arising from a use of `specificAction'
+```
+OR
+```
+* Could not deduce (Member (SpecificEffect SomeType) (Derivs m))
+    arising from a use of `specificAction'
+  from the context: Eff (SpecificEffect DifferentType) m
+              -- or Effs '[..., SpecificEffect DifferentType, ...] m
+```
+OR
+```
+* Overlapping instances for Member
+                              SpecificEffect (OtherEffect : AnotherEffect : ... : Derivs m)
+    arising from a use of `specificAction'
+```
+
+### Cause
+This typically happens when you have a missing membership constraint for an effect
+you're using, _or_ usages of an effect is ambigiuous within the code.
+
+A rarer cause for the "overlapping instances" message is that you have a polymorphic
+effect on top of the effect stack, and GHC can't figure out if it should use that or
+another effect.
+
+### Examples of faulty code
+```haskell
+bad1 :: Eff (Ask string) m => m ()
+bad1 = ask >>= trace
+
+bad2 :: Eff (State Int) m => m ()
+bad2 = put 3
+
+bad3 :: forall e1 e2 m a
+      . Effs [Throw e1, Union '[Throw e2, Catch e2]] m
+     => (e2 -> Maybe e1)
+     -> m a -> m a
+bad3 from m = unionize @'[Throw e2, Catch e2] $
+  lift m `catch` \e -> maybe (throw e) throw (from e)
+```
+
+### Fix
+Add an `Eff` or `Effs` constraint to gain access to the effect you're using. In the case of ambiguous usage,
+use type applications to specify the particular type.
+
+In the case of overlapping instances when using polymorphic effects, type applications or uses of 'intro1'
+are typically enough to disambiguate uses.
+
+### Examples of fixed code:
+```haskell
+good1 :: Effs '[Ask String, Trace] m => m ()
+good1 = ask >>= trace
+
+good2 :: Eff (State Int) m => m ()
+good2 = put @Int 3
+
+good3 :: forall e1 e2 m a
+       . Effs [Throw e1, Union '[Throw e2, Catch e2]] m
+      => (e2 -> Maybe e1)
+      -> m a -> m a
+good3 from m = unionize @'[Throw e2, Catch e2] $
+  lift m `catch` \e -> maybe (throw e) (\e' -> intro1 $ intro1 $ throw e') (from e)
+  -- this lifts the @throw e'@ past the [Throw e2, Catch e2] on top of the effect stack
+```
+
+# "Unhandled effect"
+
+### Symptom
+Symptom:
+```
+* Unhandled effect: SpecificEffect
+  You need to add an interpreter for it.
+```
+
+### Cause
+Just what the message says. Your application code or your interpreters are making use of some effect for which
+you haven't added an interpreter for.
+
+If you think you have an interpreter for the effect the message is complaining about, then this could be because
+of ambiguity of what effect you're interpreting when using that interpreter. To see what effects are currently in scope for your program, you can use the `debugEffects` placeholder action from `Control.Effect.Debug`.
+
+### Examples of faulty code
+```haskell
+bad1 :: (String, ())
+bad1 = run $ runTell $ pass (tell "tell" >> return ((++"writer"), ()))
+
+bad2 :: ()
+bad2 = run $ fmap fst $ runTell $ tell "String"
+```
+
+### Fix:
+Add an interpreter for the missing effect. In the case of ambiguous types when using an interpreter, use type applications to make it more specific what effect you're interpreting.
+
+### Examples of fixed code
+```haskell
+good1 :: (String, ())
+good1 = run $ runWriter $ pass (tell "tell" >> return ((++"writer"), ()))
+
+good2 :: ()
+good2 = run $ fmap fst $ runTell @String $ tell "String"
+```
+
+# "No instance for"/"Occurs check" when using interpreters
+## "No instance for `ThreadsEff`"
+### Symptom
+```
+* No instance for (Control.Effect.Internal.Union.ThreadsEff
+                        SpecificEffect (SomeMonadTransformer e))
+    arising from a use of `someInterpreter'
+```
+
+### Cause
+This happens when you're using an interpreter whose carrier can't thread a primitive effect
+currently in use.
+The error message points out what interpreter is conflicting with the primitive effect, and the
+primitive effect usually suggests what other interpreter is enforcing the primitive effect.
+
+### Examples of faulty code
+```haskell
+bad1 :: [Either String ()]
+bad1 = run $ runLogic $ runError $ pure ()
+  --                     ^ 'ErrorC' can't thread 'Split'
+
+bad2 :: IO (Either String ())
+bad2 = runM $ concToIO $ runError $ pure ()
+  --                     ^ 'ErrorC' can't thread @Unlift IO@
+
+
+bad3Part :: Eff Conc m => m String
+bad3Part = async (return "did some async stuff") >>= wait
+
+bad3MainProgram :: Effs '[Cont, Conc] m => m Int
+bad3MainProgram = callCC $ \exit -> do
+  str <- bad3Part
+  exit (length str)
+
+bad3 :: IO Int
+bad3 = runM $ concToIO $ runCont $ bad3MainProgram
+                      -- ^ 'ContC' can't thread @Unlift IO@
+```
+
+### Fix
+There are multiple possible solutions, depending on the situation.
+
+Sometimes, it's sufficient to swap the order of the two interpreters, so that the conflicting primitive effect
+is gone by the time the conflicting interpreter is used. Note however that due to
+[Local and Global State Semantics](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#local-and-global-state-semantics) this may change the behaviour of your program.
+
+Otherwise, it's often possible to swap the conflicting interpreter with another that doesn't conflict with the
+used primitive effect.
+
+If neither of these solve the problem, then it's possible the two effects of each respective interpreter
+are fundamentally incompatible. In that case, you may be able to seperate their uses in such a way that the
+program as a whole can still be supported, using [Split Interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation).
+
+### Examples of fixed code
+```haskell
+good1 :: Either String [()]
+good1 = run $ runError $ runLogic $ pure ()
+
+good2 :: IO (Either String ())
+good2 = runM $ concToIO $ errorToIO $ pure ()
+
+
+data Good3Part :: Effect where
+  Good3Part :: Good3Part m String
+
+good3Part :: Eff Good3Part m => m String
+good3Part = send Good3Part
+
+good3PartImplementation :: Eff Conc m => m String
+good3PartImplementation = async (return "did some async stuff") >>= wait
+
+good3MainProgram :: Effs '[Cont, Good3Part] m => m Int
+good3MainProgram = callCC $ \exit -> do
+  str <- good3Part
+  exit (length str)
+
+good3 :: IO Int
+good3 =
+    runM
+  $ interpretSimple @Good3Part (\case
+      Good3Part -> liftBase $ concToIO $ good3PartImplementation
+    )
+  $ runCont
+  $ good3MainProgram
+```
+
+## "No instance for `MonadBaseControl`/`MonadCatch`/etc." or "Occurs Check"
+### Symptom
+```haskell
+* No instance for (SpecificTypeClass
+                     (ConflictingCarrier RestOfTheCarrierStack))
+    arising from a use of `somethingToFinal' -- (or `somethingToIO')
+```
+OR
+```
+* Occurs check: cannot construct the infinite type:
+  x ~ SomethingWrapping x
+  arising from a use of `somethingToIO`
+```
+
+### Cause
+This happens when you're using an interpreter that places a constraint on the remaining carrier,
+but you're using interpreters after that interpreter whose carriers can't satisfy that constraint.
+
+The second symptom happens specifically when you're using an interpreter with a `MonadPaseControlPure`
+constraint, and it GHC can't prove `x ~ StM m x`.
+
+### Examples of faulty code
+```haskell
+bad1 :: IO [(String, ())]
+bad1 = runM @IO $ runLogic $ writerToIO @String $ pure ()
+               -- ^ 'ErrorC' isn't @MonadMask@
+
+bad2 :: IO (Either String ())
+bad2 = runM $ runError $ concToIO $ pure ()
+          -- ^ 'ErrorC' isn't @MonadBaseControlPure IO@
+
+bad3Part :: Eff Conc m => m String
+bad3Part = async (return "did some async stuff") >>= wait
+
+bad3MainProgram :: Effs '[Cont, Conc] m => m Int
+bad3MainProgram = do
+  str <- bad3Part
+  return (length str)
+
+bad3 :: IO Int
+bad3 = runM $ runCont $ concToIO $ bad3MainProgram
+           -- ^ 'ContC' isn't @MonadBaseControlPure IO@
+```
+
+### Fix
+Just like with `No instance for ThreadsEff`, the potential solutions are:
+* Switching the order of the interpreters so that the conflicting interpreter doesn't have the constraint
+  placed upon it.
+* Switching the conflicting interpreter to one whose carrier can satisfy that constraint
+* If the effects interpreted are wholly incompatible, apply [Split Interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation) to separate their uses.
+
+### Examples of fixed code
+```haskell
+good1 :: IO (String, [()])
+good1 = runM @IO $ writerToIO @String $ runLogic $ pure ()
+
+bad2 :: IO (Either String ())
+bad2 = runM $ errorToIO $ concToIO $ pure ()
+
+-- good3 is the same as in "No Instance For 'ThreadsEff'"
+```
+
+# "Could not deduce `Threads`"
+### Symptom
+```
+* Could not deduce (Control.Effect.Internal.Union.Threads
+                      SomeMonadTransformer
+                      (Control.Effect.Internal.Prims m))
+    arising from a use of `someInterpreter'
+```
+
+### Cause
+This happens when you're using an interpreter inside of polymorphic code (application code or an interpreter)
+that emits a threading constraint without providing that threading constraint as a given.
+
+This is particularly common when using 'interpretSimple', which emits a `ReaderThreads` threading constraint.
+
+### Examples of faulty code
+```haskell
+data Counter :: Effect where
+  Probe :: Counter m Int
+
+type CounterC = CompositionC
+ '[ ReinterpretSimpleC Counter '[State Int]
+  , StateC Int
+  ]
+
+bad1 :: Carrier m => CounterC m a -> m a
+bad1 =
+    evalState 0
+  . reinterpretSimple (\case
+      Probe -> state' $ \s -> (s + 1, s)
+    )
+  . runComposition
+
+bad2 :: Eff Trace m => m ()
+bad2 = evalState @Int 0 (trace "trace")
+```
+
+### Fix
+Provide the missing threading constraint(s) emitted by the interpreters used.
+
+### Examples of fixed code
+```haskell
+data Counter :: Effect where
+  Probe :: Counter m Int
+
+type CounterC = CompositionC
+ '[ ReinterpretSimpleC Counter '[State Int]
+  , StateC Int
+  ]
+
+bad1 :: (Carrier m, Threaders [StateThreads, ReaderThreads] m p)
+     => CounterC m a -> m a
+bad1 =
+    evalState 0
+  . reinterpretSimple (\case
+      Probe -> state' $ \s -> (s + 1, s)
+    )
+  . runComposition
+
+bad2 :: (Eff Trace m, Threaders '[StateThreads] m p)
+     => m ()
+bad2 = evalState @Int 0 (trace "trace")
+```
+
+# "Could not match type `e0` with ..., `e0` is untouchable"
+### Symptom
+```
+* Couldn't match type `e0' with `SpecificEffect'
+    `e0' is untouchable
+      inside the constraints: (Carrier z,
+                               Control.Effect.Internal.Prims z
+                               ~ Control.Effect.Internal.Prims (CarrierStack),
+                               Derivs z ~ Derivs (CarrierStack), MonadBase (CarrierStack) z)
+    arising from a use of 'someInterpretVariant'
+```
+
+### Cause
+You're using 'interpret' or one of its friends, and you didn't specify what effect you're interpreting
+through a type signature or a type application.
+
+This happens due to a GHC bug: GHC can't infer what the effect is from the handler alone.
+
+### Examples of faulty code
+```haskell
+bad :: IO ()
+bad = runM @IO $ interpretSimple (\(Tell str) -> embed $ putStrLn str) $ tell "string"
+```
+
+### Fix
+Add a type synonym or type application to specify what effect you're interpreting.
+
+### Examples of fixed code
+```haskell
+bad :: IO ()
+bad = runM @IO $ interpretSimple @(Tell String) (\(Tell str) -> embed $ putStrLn str) $ tell "string"
+```
+
+# "Could not match type `m` with `n`, `m` and `n` are bound by a quantified context"
+### Symptom
+```
+* Couldn't match type `m' with `n'
+    arising from a use of `someInterpretVariant'
+  `m' is a rigid type variable bound by
+    a quantified context
+  `n' is a rigid type variable bound by
+    a quantified context
+```
+
+### Cause
+You've defined an effect which isn't `RepresentationalEff`, i.e. it's not representational in the monad parameter.
+
+You can check this by checking `:i YourEffect` in GHCi.
+If a `type role` message shows up where the next-to-last parameter is listed as nominal, then your
+effect isn't 'RepresentationalEff'.
+
+### Examples of faulty code
+```haskell
+data Layer :: Effect where
+  Layer :: m Int -> Layer m (m Int)
+
+bad :: ()
+bad = run $ interpretSimple @Layer (\(Layer m) -> return m) $ pure ()
+```
+
+### Fix
+[Consult the *Making Effects `RepresentationalEff`* section on the *Advanced topics* wiki page.](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#making-effects-representationaleff)
+
+### Examples of fixed code
+```haskell
+data Layer :: Effect where
+  Layer :: (m Int -> res) -> Layer m res
+
+good :: ()
+good = run $ interpretSimple @Layer (\(Layer ex m) -> ex <$> return m) $ pure ()
+```
