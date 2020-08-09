@@ -679,7 +679,7 @@ powerful helper primitive effects that you'd be forced to use.
 In this case, when all else fails, you can interpret your effect as a primitive effect.
 
 The hope is that this is never necessary. If it ever is, then that's a failing of the library: _please_ make
-an issue about it. Tell us the effect you needed to define as primitive, and why you couldn't use the stronger helper
+an issue about it. Tell us the effect you needed to interpret as a primitive, and why you couldn't use the stronger helper
 primitive effects (`Unlift` should be powerful enough for _any_ purpose, so it'd have to be because it disallows
 too many interpreters from being used). We'll try, if possible, to generalize your usage and add it as a helper
 primitive effect to the library.
