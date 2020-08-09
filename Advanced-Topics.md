@@ -426,7 +426,7 @@ main =
 The library offers three main ways to interpret effects. For derived effects, there is `interpret`, `interpretSimple`, and `interpretViaHandler`/`Handler`.
 They all serve the same purpose, so why are there three of them?
 
-Ideally, there wouldn't be: `interpret` should be all that's necessary, but the thing complicating it is that `interpret` has a higher-rank type. This is because `interpret` needs to makes use of [reflection](https://hackage.haskell.org/package/reflection) in order to reify the provided interpreter to the constraint-level so that the carrier for `interpret` may make use of it. But because of this, the carrier is enclosed within a `forall` to make this reflection safe.
+Ideally, there wouldn't be: `interpret` should be all that's necessary, but the thing complicating it is that `interpret` has a higher-rank type. This is because `interpret` needs to make use of [reflection](https://hackage.haskell.org/package/reflection) in order to reify the provided interpreter to the constraint-level so that the carrier for `interpret` may make use of it. But because of this, the carrier is enclosed within a `forall` to make this reflection safe.
 
 The reason this matters is that higher-rank types are hell for type inference, and because of that `interpret` can't be used partially applied. You can't make an interpreter out of `interpret` and then compose it with other interpreters using `.`, `&`, or anything else of that nature. Your only options are parenthesis and `$`. 
 
