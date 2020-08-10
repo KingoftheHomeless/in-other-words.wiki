@@ -307,7 +307,7 @@ but you're using interpreters after that interpreter whose carriers can't satisf
 The error message typically tells you the interpreter that places the constraint,
 and what carrier can't satisfy the constraint.
 
-The second symptom happens specifically when you're using an interpreter with a `MonadPaseControlPure`
+The second symptom happens specifically when you're using an interpreter with a `MonadBaseControlPure`
 constraint, and GHC can't prove `x ~ StM m x`.
 
 ### Examples of faulty code
@@ -401,7 +401,7 @@ type CounterC = CompositionC
   , StateC Int
   ]
 
-bad1 :: (Carrier m, Threaders [StateThreads, ReaderThreads] m p)
+bad1 :: (Carrier m, Threaders '[StateThreads, ReaderThreads] m p)
      => CounterC m a -> m a
 bad1 =
     evalState 0
@@ -465,7 +465,7 @@ good = runM @IO $ interpretSimple @(Tell String) (\(Tell str) -> embed $ putStrL
 ### Cause
 You've defined an effect which isn't `RepresentationalEff`, i.e. it's not representational in the monad parameter.
 
-You can check this by checking `:i YourEffect` in GHCi.
+You can confirm this by checking `:i YourEffect` in GHCi.
 If a `type role` message shows up where the next-to-last parameter is listed as nominal, then your
 effect isn't `RepresentationalEff`.
 
@@ -484,7 +484,7 @@ bad = run $ interpretSimple @Layer (\(Layer m) -> return m) $ pure ()
 ### Examples of fixed code
 ```haskell
 data Layer :: Effect where
-  Layer :: (m Int -> res) -> Layer m res
+  Layer :: (m Int -> res) -> m Int -> Layer m res
 
 good :: ()
 good = run $ interpretSimple @Layer (\(Layer ex m) -> ex <$> return m) $ pure ()
