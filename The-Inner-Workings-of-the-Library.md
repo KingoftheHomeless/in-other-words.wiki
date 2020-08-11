@@ -317,7 +317,7 @@ The truth is that I don't know enough about `eff` to talk about it proper, but
 from what I can tell, it uses an approach which effectively puts it at the same
 level of power as first-order effect libraries when it comes to what effects
 it may express. It does feature higher-order effects, with actions such as 
-`local`, `listen`, `catch`, and `censor` -- [but they have semantic issues due to the limitations of the library.](https://github.com/hasura/eff/issues/12)
+`local`, `listen`, `catch`, and `censor` -- [but they currently have semantic issues due to the limitations of the library.](https://github.com/hasura/eff/issues/12)
 It should be noted, however, that `eff` is a work-in-progress, and Alexis is
 committed to expanding on it, so this issue could be solved in the future.
 
