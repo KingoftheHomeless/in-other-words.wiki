@@ -317,8 +317,6 @@ The truth is that I don't know enough about `eff` to talk about it proper, but
 from what I can tell, it uses an approach which can't achieve the same power as
 `in-other-words`. It does feature higher-order effects, with actions such as 
 `local`, `listen`, `catch`, and `censor` -- [but they currently have different semantics compared to `in-other-words`.](https://github.com/hasura/eff/issues/12)
-It should be noted, however, that `eff` is a work-in-progress, and Alexis is
-committed to expanding on it, so this issue could be solved in the future.
 
 When it comes to performance, `in-other-words` could never beat `eff`.
 Although it may be possible that some subset of effects `in-other-words` offer
