@@ -970,7 +970,7 @@ threads :: (Threads t p, Monad m)
         => Algebra p m
         -> Algebra p (t m)
 ```
-The "relevant monad transformer" in this case is `ChurchExceptT`. So if we add the `Threads (ChurchExceptT e) (Prims m)` constraint to our instance, we gain access to `threads :: Monad m => Algegra p m -> Algepra p (ChurchExceptT e m)`, to which we can provide `algPrims @m` to get `Algebra (Prims m) (ChurchExceptT e m)`. Finally, since `ChurchThrowC` is a newtype over `ChurchExceptT`, we can `coerce` this to get `Algebra (Prims m) (ChurchThrowC e m)`. The final definition is:
+The "relevant monad transformer" in this case is `ChurchExceptT`. So if we add the `Threads (ChurchExceptT e) (Prims m)` constraint to our instance, we gain access to `threads :: Monad m => Algebra p m -> Algebra p (ChurchExceptT e m)`, to which we can provide `algPrims @m` to get `Algebra (Prims m) (ChurchExceptT e m)`. Finally, since `ChurchThrowC` is a newtype over `ChurchExceptT`, we can `coerce` this to get `Algebra (Prims m) (ChurchThrowC e m)`. The final definition is:
 ```haskell
 algPrims = coerce (thread @(ChurchExceptT e) (algPrims @m))
 ```
