@@ -995,7 +995,7 @@ instance ( Carrier m
 
 And we're done.
 
-Now, let's move on to `ChurchErrorC`. As shown in [Helper primitive effects](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics/helper-primitive-effects), we need a primitive effect, since we're not interpreting the higher-order `Catch` in terms of other effects, and `Optional ((->) e)` is the perfect pick:
+Now, let's move on to `ChurchErrorC`. As shown in [Helper primitive effects](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#helper-primitive-effects), we need a primitive effect, since we're not interpreting the higher-order `Catch` in terms of other effects, and `Optional ((->) e)` is the perfect pick:
 ```haskell
 instance ( Carrier m
          , Threads (ChurchExceptT e) (Prims m)
