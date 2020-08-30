@@ -49,16 +49,15 @@ In this regard, first-order and algebraic effects are incredibly simple, since
 they all boil down to first-order actions; and there is a silver bullet that
 allows for any monad transformer to lift any first-order action easily:
 [`lift`](https://hackage.haskell.org/package/transformers-0.5.6.2/docs/Control-Monad-Trans-Class.html#v:lift).
-In this manner, first-order and algebraic effects are the same kinds of effects.
+In this manner, first-order and algebraic effects are really the same kind of effects.
 
 (Non-algebraic) higher-order effects are different. `lift` isn't enough to lift
 [`catch`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Error-Class.html#catchError),
 [`local`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Reader-Class.html#v:local), or
 [`listen`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-Writer-Class.html#v:listen). 
-Something else is needed to lift such actions. Some effect systems, like
+You need something more. Some effect systems, like
 [`freer-simple`](https://github.com/lexi-lambda/freer-simple),
-don't even bother with higher-order effect, since supporting them comes at an inevitable
-complexity cost.
+don't even bother with higher-order effects, since supporting them comes at an inevitable complexity cost.
 
 ## `weave` and its problems
 
@@ -69,7 +68,7 @@ This abstraction, which I call the `weave` abstraction for lack of a better name
 demands that every effect supports an operation called `weave`
 (or at least, the typical implementation of it does).
 Roughly, `weave` allows for _threading statefulness_ through every action of
-the effect, as long as that state can be represented through a functor.
+an effect that implements it, as long as that state can be represented through a functor.
 
 Most monad transformers have the ability to generically lift actions
 of any effect that supports `weave`; and thus, `local`, `listen`, `catch` are
@@ -313,10 +312,24 @@ way -- and thus can't interpret.
 So far, I've only mentioned how `in-other-words` compares to `freer-simple`,
 `polysemy`, and `fused-effects`. What about [`eff`](https://github.com/hasura/eff)?
 
-The truth is that I don't know enough about `eff` to talk about it proper, but
-from what I can tell, it uses an approach which can't achieve the same power as
-`in-other-words`. It does feature higher-order effects, with actions such as 
-`local`, `listen`, `catch`, and `censor` -- [but they currently have different semantics compared to `in-other-words`.](https://github.com/hasura/eff/issues/12)
+It's complicated. `eff` is very different from most other effect libraries in that
+it isn't based around effect carriers under-the-hood, but rather implementing
+everything using delimited continuations. This has its pros and cons.
+Although `eff` is fairly expressive, there are some actions which straight-up can't be
+implemented using delimited continuations, and its [higher-order effects in general have 
+some weird semantics which -- although not truly bugs -- are unintuitive and
+differ in behaviour compared to other effect libraries, including `in-other-words`]https://github.com/hasura/eff/issues/12).
+
+This is not a clear-cut case of one being better than the other.
+Although `in-other-words` supports a larger variety of effects
+-- most notably, `async`/`await` style concurrency -- and
+easier interpretation of higher-order effects, `eff`'s approach allows for
+**much** nicer coroutines. `in-other-words` requires you to
+do workarounds if you want to, say, store coroutines using a `State` effect.
+`eff`'s free monad-like approach means that isn't necessary.
+
+It should also be noted that `eff` is experimental and very much under development,
+so anything I've mentioned may be subject to change.
 
 When it comes to performance, `in-other-words` could never beat `eff`.
 Although it may be possible that some subset of effects `in-other-words` offer
