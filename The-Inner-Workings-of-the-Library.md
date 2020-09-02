@@ -208,7 +208,7 @@ carrier-by-carrier basis. The ability of a monad transformer to lift handlers of
 an effect is called *threading* that effect, and has the corresponding
 class `ThreadsEff`:
 ```haskell
-class ThreadsEff e t where
+class ThreadsEff t e where
   threadEff :: Monad m
             => (forall x. e m x -> m x)
             -> e (t m) a -> t m a
