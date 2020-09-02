@@ -206,7 +206,7 @@ good2 = runM @IO . fmap snd . stateToIOSimple @Int 0 $ put @Int 1
 ### Symptoms
 ```
 * No instance for (Control.Effect.Internal.Union.ThreadsEff
-                        SpecificEffect (SomeMonadTransformer e))
+                        SomeMonadTransformer SpecificEffect)
     arising from a use of `someInterpreter'
 ```
 
