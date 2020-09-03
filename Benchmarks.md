@@ -12,4 +12,4 @@ The `file-sizes` benchmark is not provided due to all effect libraries performin
 
 `reinterpretation` benchmark
 
-![](https://user-images.githubusercontent.com/25914237/92022266-498cea00-ed5b-11ea-94a2-02382a4a2a85.PNG)
+![](https://user-images.githubusercontent.com/25914237/92119497-2a906580-edf8-11ea-85c6-15c48c18f4ca.PNG)
