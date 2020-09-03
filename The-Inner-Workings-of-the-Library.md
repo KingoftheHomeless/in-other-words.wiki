@@ -315,17 +315,20 @@ So far, I've only mentioned how `in-other-words` compares to `freer-simple`,
 It's complicated. `eff` is very different from most other effect libraries in that
 it isn't based around effect carriers under-the-hood, but rather implementing
 everything using delimited continuations. This has its pros and cons.
-Although `eff` is fairly expressive, there are some actions which straight-up can't be
-implemented using delimited continuations, and its [higher-order effects in general have 
+Although `eff` is fairly expressive, there are effects which can't be
+implemented using delimited continuations -- such as `async`-`await` style concurrency
+-- and `eff`'s [higher-order effects in general have 
 some weird semantics which -- although not truly bugs -- are unintuitive and
-differ in behaviour compared to other effect libraries, including `in-other-words`]https://github.com/hasura/eff/issues/12).
+differ in behaviour compared to other effect libraries, including `in-other-words`](https://github.com/hasura/eff/issues/12).
 
 This is not a clear-cut case of one being better than the other.
-Although `in-other-words` supports a larger variety of effects
--- most notably, `async`/`await` style concurrency -- and
-easier interpretation of higher-order effects, `eff`'s approach allows for
-**much** nicer coroutines. `in-other-words` requires you to
-do workarounds if you want to, say, store coroutines using a `State` effect.
+Ultimately, `eff` and `in-other-words` have different priorities:
+`eff` prioritizes performance, simplicity, and predictability,
+while `in-other-words` prioritizes expressibility.
+In fact, even in that department `in-other-words` doesn't have `eff`
+entirely beat: `eff`'s approach allows for **much** nicer coroutines.
+`in-other-words` requires you to do workarounds if you want to, say,
+store coroutines using a `State` effect, but
 `eff`'s free monad-like approach means that isn't necessary.
 
 It should also be noted that `eff` is experimental and very much under development,
