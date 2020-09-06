@@ -46,15 +46,20 @@ data Counter m a where
 
 type CounterC m = InterpretSimpleC Counter (StateC Int m)
 
-runCounter :: (Carrier m, Threaders '[ReaderThreads, StateThreads] m p)
+runCounter :: ( Carrier m
+              , Threaders '[ReaderThreads, StateThreads] m p
+              )
            => CounterC m a -> m a
 runCounter = runState 0 . interpretSimple (\case
   Probe -> state' (\s -> (s+1,s))
   )
 ```
 This works fine, but it has a problem: the `State` effect here is only intended
-to be used for `runCounter`, but it's visible to the entire program. That means
-that if the application uses a `State Int` effect, it's possible it could target the
+to be used for `runCounter`, but it's visible to the entire program:
+```haskell
+type Derivs (CounterC m) = Counter ': State Int ': Derivs m
+```
+That means that if the application uses a `State Int` effect, it's possible it could target the
 `runState` in `runCounter`.
 This could be a nasty source of bugs if there's another `State Int`
 effect later down the line that gets interfered with because of that.
@@ -68,15 +73,26 @@ data Counter m a where
 
 type CounterC m = ReinterpretSimpleC Counter '[State Int] (StateC Int m)
 
-runCounter :: (Carrier m, Threaders '[ReaderThreads, StateThreads] m p)
+runCounter :: ( Carrier m
+              , Threaders '[ReaderThreads, StateThreads] m p
+              )
            => CounterC m a -> m a
 runCounter = evalState 0 . reinterpretSimple (\case
   Probe -> state' (\s -> (s+1,s))
   )
 ```
-Note that you need to specify in `ReinterpretSimpleC` what effects you want to introduce.
-This version does not expose the `State Int` effect, and thus can't interfere
-with the rest of the program.
+This version no longer exposes `State Int` to the outside world, and thus can't interfere with the rest of the program:
+```haskell
+type Derivs (CounterC m) = Counter ': Derivs m
+```
+This works because `ReinterpretSimpleC` does something special: its effect stack hides the `State Int` effect of `StateC Int m` by
+using a type family `StripPrefix`:
+```haskell
+type Derivs (CounterC m) = Derivs (ReinterpretSimpleC Counter '[State Int] (StateC Int m))
+                         = Counter ': StripPrefix '[State Int] (Derivs (StateC Int m))
+                         = Counter ': StripPrefix '[State Int] (State Int ': Derivs m)
+                         = Counter ': Derivs m
+```
 
 If you want to introduce effects underneath multiple effects, then `reinterpret` isn't powerful enough:
 you need `IntroC` and `introUnderMany`, and combine them with `interpret`. Here's an example:
@@ -91,7 +107,9 @@ type AccumLogC m =
   )))
 
 
-runAccumLog :: (Carrier m, Threaders '[ReaderThreads, StateThreads] m p)
+runAccumLog :: ( Carrier m
+               , Threaders '[ReaderThreads, StateThreads] m p
+               )
             => AccumLogC m a -> m a
 runAccumLog
     evalState ""
@@ -105,6 +123,9 @@ runAccumLog
 ```
 `introUnderMany` introduces the `State Int` effect underneath the interpreted `Tell String` and `Ask String` effects,
 thus making that effect invisible to the rest of the program.
+```haskell
+type Derivs (AccumLogC m) = Tell String ': Ask String ': Derivs m
+```
 
 ## `CompositionC`
 There are two problems with `CounterC` and `AccumLogC`:
@@ -127,7 +148,9 @@ type AccumLogC = CompositionC
   , StateC String
   ]
 
-runAccumLog :: (Carrier m, Threaders '[ReaderThreads, StateThreads] m p)
+runAccumLog :: ( Carrier m
+               , Threaders '[ReaderThreads, StateThreads] m p
+               )
             => AccumLogC m a -> m a
 runAccumLog
     evalState ""
@@ -164,7 +187,9 @@ type AccumLogC m a =
      )
   => AccumLogC' s s' m a 
 
-runAccumLog :: (Carrier m, Threaders '[StateThreads] m p)
+runAccumLog :: ( Carrier m
+               , Threaders '[StateThreads] m p
+               )
             => AccumLogC m a -> m a
 runAccumLog m =
     evalState ""
@@ -208,19 +233,18 @@ main = run $ execState "local" $ runError @() $ mainProgram
 Then `State String` has global state semantics relative to `Error ()`, so changes to the state won't get reverted by exceptions. `main == "global"`. Similar relationships exist with other effects. For example:
 * If a `Cont` effect is global relative to a `Tell` effect, then the `tell`s executed after a `callCC` get reverted if the abortive continuation provided by the `callCC` is executed. If the `Tell` effect is global instead, then all `tell`s persist past the execution of abortive continuations.
 * If a `State` effect is global relative to a `NonDet` effect, then modifications to the state persist between branches. If the `NonDet` effect is global instead, then the modifications to the state are local to each branch.
-* If an `Error` effect is global relative to a `NonDet` effect, then an exception thrown in any branch will abort all branches up to the nearest enclosing `catch`. If the `NonDet` effect is global instead, then an exception will abort the branch it's thrown in only.
+* If an `Error` effect is global relative to a `NonDet` effect, then an exception thrown in a branch will abort all pending branches up to the nearest enclosing `catch`. If the `NonDet` effect is global instead, then an exception will abort the branch it's thrown in only.
 
 Note that this is only true for pure interpreters; it's not as easy to tell how effects interpreted by other kinds of interpreters interact. 
 
-Effects interpreted in terms of the final monad are always global relative to effects interpreted purely, and the state semantics of effects interpreted in terms of other effects depend on how those other effects are interpreted.
-
-If two effects are both interpreted in terms of the final monad, then state semantics depend on the final monad. For example, when using `stateToIO` and `errorToIO`, the `State` effect always has global state semantics relative to the `Error` effect.
+* Effects interpreted in terms of the final monad are always global relative to effects interpreted purely.
+* State semantics of effects interpreted in terms of other effects depend on how those other effects are interpreted.
+* If two effects are both interpreted in terms of the final monad, then state semantics depend on the final monad. For example, when using `stateToIO` and `errorToIO`, the `State` effect always has global state semantics relative to the `Error` effect.
 
 # Split Interpretation
 Split interpretation is a trick that allows you to side-step the most serious problems you may run into when using interpreters. Split interpretation is called such because it relies on splitting the interpretation stack into multiple branches.
 
 ## Separating incompatible effects
-
 Let's say you have the following pieces of the program:
 
 ```haskell
@@ -235,7 +259,7 @@ and you need to make use of `doSomeConcStuff` inside `mainProgram`. The easy way
 main :: IO String
 main =
     runM @IO
-  $ runAskConst globalConfig
+  $ runAskConstSimple globalConfig
   $ concToIO
   $ runCont
   $ mainProgam
@@ -277,7 +301,7 @@ runDoSomeConcStuff = interpretSimple $ \case
 main :: IO String
 main =
     runM @IO
-  $ runAskConst globalConfig
+  $ runAskConstSimple globalConfig
   $ runDoSomeConcStuff -- Important to place this after runCont
   $ runCont
   $ mainProgam
@@ -309,6 +333,7 @@ doBracketStuffToIO :: (Carrier m, MonadMask m) => SimpleInterpreterFor DoBracket
 doBracketStuffToIO = interpretSimple $ \case
   DoBracketStuff str -> liftBase $ bracketToIO $ doBracketStuffImplementation str
 ```
+Note that this does place a `MonadMask` constraint, like `bracketToIO`, but since it no longer imposes `Bracket` as a primitive effect you can simply run this after any interpreter whose carrier which can't lift `MonadMask`.
 
 ## Abstract effect interpretation
 One of the largest issues with `in-other-words` is the problematic nature of using interpreters that emit threading constraints inside of application code. Fortunately, split interpretation makes this much less of an issue than it could be.
@@ -374,7 +399,7 @@ runDoLocalStateStuff = interpretSimple $ \case
 main :: IO String
 main =
     runM @IO
-  $ runAskConst globalConfig
+  $ runAskConstSimple globalConfig
   $ doLocalStateStuffToIO -- or runDoLocalStateStuff
   $ mainProgam
 ```
@@ -415,7 +440,7 @@ runDoLocalNonDetStuff = interpretSimple $ \case
 main :: IO String
 main =
     runM @IO
-  $ runAskConst globalConfig
+  $ runAskConstSimple globalConfig
   $ runDoLocalNonDetStuff -- Important to place this after concToIO
   $ concToIO
   $ mainProgam
@@ -463,7 +488,8 @@ You can gain access to various combinators involving primitive effects by import
 
 Helper primitive effects are effects designed for the purpose of providing the power necessary to interpreters so that user-defined
 primitive effects aren't necessary.
-In increasing order of power, the helper primitive effects offered by this library are: `Regional`, `Optional`, `BaseControl`, and `Unlift`.
+In ascending order of power, the helper primitive effects offered by this library are: `Regional`, `Optional`, `BaseControl`, and `Unlift`.
+
 The reason there are so many is because carriers differ in how many of these they may thread. For example, of these,
 `ContThreads` accepts only `Regional` and `Optional`; `WriterThreads` also accepts `BaseControl`; and `ReaderThreads` is the only threading
 constraint that accepts `Unlift`.
@@ -476,6 +502,7 @@ runErrorAsExc :: (Exception e, C.MonadCatch m) => ErrorAsExcC e m a -> m a
 ```
 Which interprets both `Throw e` and `Catch e` by simply using `e` as an IO exception and
 using the methods of `MonadCatch` in order to `throw` and `catch` it.
+We'll also be adding a `ReaderThreads` threading constraint to this so we may use `-Simple` interpreters.
 
 How would you go about this? First, let's try to use `interpretSimple`:
 ```haskell
@@ -484,7 +511,11 @@ type ErrorAsExcC e = CompositionC
   , InterpretSimpleC (Throw e)
   ]
 
-runErrorAsExc :: (Exception e, C.MonadCatch m) => ErrorAsExcC e m a -> m a
+runErrorAsExc :: ( Exception e
+                 , C.MonadCatch m
+                 , Threaders '[ReaderThreads] m p
+                 )
+              => ErrorAsExcC e m a -> m a
 runErrorAsExc =
     interpretSimple (\case
       Throw e -> liftBase $ C.throw e
@@ -494,7 +525,7 @@ runErrorAsExc =
     )
   . runComposition
 ```
-This doesn't work. That is because the environement inside `interpretSimple` doesn't work on `m`, it works on _any carrier `z` that
+This doesn't work. That is because the environment inside `interpretSimple` doesn't work on `m`, it works on _any carrier `z` that
 shares the same effects as `m`_ (and also lifts m). This is enough to implement `throw`, but not `catch`.
 
 One solution is to interpret `Catch` here as a primitive effect using `interpretPrimSimple`, which allows you to operate on `m` directly:
@@ -504,7 +535,11 @@ type ErrorAsExcC e = CompositionC
   , InterpretSimpleC (Throw e)
   ]
 
-runErrorAsExc :: (Exception e, C.MonadCatch m) => ErrorAsExcC e m a -> m a
+runErrorAsExc :: ( Exception e
+                 , C.MonadCatch m
+                 , Threaders '[ReaderThreads] m p
+                 )
+              => ErrorAsExcC e m a -> m a
 runErrorAsExc =
     interpretSimple (\case
       Throw e -> liftBase $ C.throw e
@@ -515,7 +550,8 @@ runErrorAsExc =
   . runComposition
 ```
 But this is no good. `Catch` is not intended to be used as a primitive effect, and doesn't have any `ThreadsEff` instances defined for it.
-This makes this interpretation unusable in practice!
+This makes this interpretation unusable in practice! In fact, this won't actually compile, since the `ReaderThreads` threading constraint
+-- which is necessary for the `-Simple` variants we're using here -- doesn't accept `Catch` as a primitive effect.
 
 Instead, we can make use of a helper primitive effect. The perfect fit here is `Optional`:
 ```haskell
@@ -525,14 +561,14 @@ data Optional s m a where
 `Optional` has `ThreadsEff` instances defined for almost every carrier in the library, as long as `s` is a functor. If we choose `s = (->) e`, this becomes:
 ```haskell
 data Optional ((->) e) m a where
-  Optionally :: (e -> a) -> m a -> Optional s m a
+  Optionally :: (e -> a) -> m a -> Optional ((->) e) m a
 ```
 Awfully similar to catch. In fact, we could implement catch using this:
 ```haskell
 catch' :: Eff (Optional ((->) e)) m => m a -> (e -> m a) -> m a
 catch' m h = join $ optionally h (fmap pure m)
 ```
-If you're not convinced that this is actually safe, (it does look awfully suspicious), here's a more obviously safe implementation of `try`:
+If you're not convinced that this is actually safe (it does look awfully suspicious), here's a more obviously safe implementation of `try`:
 ```haskell
 try' :: Eff (Optional ((->) e) m => m a -> m (Either e a)
 try' m = optionally Left (fmap Right m)
@@ -552,7 +588,11 @@ type ErrorAsExcC e = CompositionC
   , InterpretSimpleC (Throw e)
   ]
 
-runErrorAsExc :: (Exception e, C.MonadCatch m) => ErrorAsExcC e m a -> m a
+runErrorAsExc :: ( Exception e
+                 , C.MonadCatch m
+                 , Threaders '[ReaderThreads] m p
+                 )
+              => ErrorAsExcC e m a -> m a
 runErrorAsExc =
     interpretSimple (\case
       Throw e -> liftBase $ C.throw e
@@ -560,7 +600,7 @@ runErrorAsExc =
   . interpretPrimSimple (\case
       Optionally h m -> m `C.catch` (return . h)
     )
-  . interpretSimple (\case
+  . reinterpretSimple (\case
       Catch m h -> join $ optionally h (fmap pure m)
     )
   . runComposition
@@ -594,6 +634,7 @@ runErrorAsExc =
           (\exit m' -> m' `C.catch` (return . exit . h)
           (fmap pure m)
     )
+  . introUnderMany
   . runComposition
 ```
 This isn't as clean, however. Note now that `m` must be provided two times to `ErrorAsExcC` so
@@ -616,7 +657,7 @@ its uses of the `Bracket` effect it effectively protects against abortive comput
 relative to it. Hence the name `runBracketLocally`.
 
 An interesting example of `runBracketLocally` is how it can be used to make
-a safe interpretation of `Writer s` using `runBracketLocally` and `runState`:
+a safe interpretation of `Writer s` using it and `runState`:
 
 ```haskell
 type WriterUsingStateBracketC s = CompositionC
@@ -673,7 +714,7 @@ state will be restored before letting the exception go through.
 ## User-defined primitive effects
 The worst-case scenario happens: you have some effect whose interpretation requires direct access to the current
 monad, and the helper primitive effects available are either too weak, or too strong. You want to use some
-interpreters in your interpretation stack that could, in theory, thread your effect, but can't thread the more
+interpreters in your interpretation stack whose carriers could, in theory, thread your effect, but can't thread the more
 powerful helper primitive effects that you'd be forced to use.
 
 In this case, when all else fails, you can interpret your effect as a primitive effect.
@@ -712,7 +753,11 @@ type ConcToIOC = CompositionC
   , UnliftToFinalC IO
   ]
 
-concToIO :: MonadBaseControlPure IO m => ConcToIOC m a -> m a
+concToIO :: ( MonadBaseControlPure IO m
+            , Threaders '[ReaderThreads] m p
+            )
+         => ConcToIOC m a
+         -> m a
 concToIO =
     unliftToFinal
   . reinterpretSimple (\(Conc e) -> send e)
@@ -771,13 +816,13 @@ This is equivalent to `NaiveLayer`, since you can do:
 layer :: Eff (Layer s) m => m s -> m (m s)
 layer m = send (Layer id m)
 ```
-And interpretation just has to make sure to use the provided function on the result.
+And interpretation just has to apply the provided function before giving back the result.
 
 The difference is that `Layer` _is_ representational. `:info Layer` gives:
 ```haskell
 type role Layer nominal representational representational
 ```
-And your effect is saved.
+And so your effect is saved.
 
 Effects that place constraints on `m` are more difficult to save, and can't always be done.
 Let's consider the `BaseControl` effect. The naive implementation of it would be this:
@@ -789,27 +834,33 @@ data BaseControl b :: Effect where
 This is not representational because of the constraint placed on `m` inside of the function. The solution is to use `Coercible` so the constraint
 is placed on a different monad which is coercible to `m`:
 ```haskell
-data BaseControl b :: Effect
-  BaseControl (forall z. (Coercible z m, MonadBaseControl b z) => m a) -> BaseControl b m a
+data BaseControl b :: Effect where
+  BaseControl :: (forall z. (Coercible z m, MonadBaseControl b z) => Proxy z -> m a) -> BaseControl b m a
 ```
 `Coercible` is an exception to the rule: placing a `Coercible` constraint on `m` won't make `BaseControl` not representational.
 
-This solution does make `BaseControl` more difficult to use and interpret. You'll have to figure out tricks to make it more transparent to the user, and that is what the implementation of `BaseControl` that `in-other-words` provides does.
+This solution does make `BaseControl` more difficult to use and interpret. You'll have to figure out tricks to not make this internal machinery visible to the user. The implementation of `BaseControl` that `in-other-words` provides uses `coerce` together with an action that makes use of a custom carrier (see `GainBaseControlC` in the source code of `Control.Effect.BaseControl`).
 
 If you want to place a constraint on `m` as part of the GADT constructor, you can use `Coercible` on an existential. For example, instead of
 ```haskell
 data Zippy :: Effect where
-  Zippy :: MonadZip m => m a -> m a -> Zippy m a
+  Zippy :: MonadZip m => m a -> m b -> Zippy m (a, b)
 ```
 You can do:
 ```haskell
 data Zippy :: Effect where
-  Zippy :: (MonadZip z, Coercible z m) => z a -> z a -> Zippy m a
+  Zippy :: (MonadZip z, Coercible z m) => z a -> z b -> Zippy m (a, b)
 ```
 and still be able to create the action:
 ```haskell
-zippy :: (Eff Zippy m, MonadZip m) => m a -> m a -> m a
+zippy :: (Eff Zippy m, MonadZip m) => m a -> m a -> m (a, b)
 zippy ma mb = send (Zippy ma mb)
+```
+Interpreters of `Zippy` will then have to `coerce` the provided arguments in order to transform them to
+the `Carrier` the interpreter is expected to work with. For example:
+```haskell
+interpretSimple @Zippy $ \case
+  Zippy ma mb -> coerce (mzip ma mb)
 ```
 
 # Novel Carriers
@@ -818,7 +869,7 @@ If the mix of `InterpretC`, `IntroC`, `CompositionC` and friends aren't good eno
 The tools needed to create your own `Carrier` instances are offered in `Control.Effect.Carrier`.
 
 ## Carrier newtypes
-Defining `Carrier` instances for simple newtypes of existing carriers is relatively easy, but tedious. No matter what the newtype is, you will want to derive as many as possible of the type classes that users or interpreters in `in-other-words` may make use of. `Control.Effect.Carrier` re-exports the names of the following type classes for the purposes of newtype deriving:
+Defining `Carrier` instances for simple newtypes of existing carriers is relatively easy, but tedious. No matter what the newtype is, you will want to derive as many as possible of the type classes that users of or interpreters in `in-other-words` may make use of. `Control.Effect.Carrier` re-exports the names of the following type classes for the purposes of newtype deriving:
 ```haskell
   Alternative, MonadPlus
 , MonadFix, MonadFail, MonadIO
@@ -835,7 +886,7 @@ You can simply newtype-derive `Carrier`. `Control.Effect.Carrier` also exports `
 
 For newtypes that transform the wrapped `m`, things get more complicated. For example, for:
 ```haskell
-newtype ErrorStateC m a = ErrorStateC (ErrorC String (StateC Int m))
+newtype ErrorStateC m a = ErrorStateC (ErrorC String (StateC Int m) a)
 ```
 You must standalone newtype-derive the `Carrier` instance, and that instance requires the constraints necessary to run the interpreters corresponding to the carriers used. So as `ErrorStateC` uses `ErrorC` (`runError`) and `StateC` (`runState`), deriving a newtype instance of `Carrier` for `ErrorStateC` can be done as follows:
 ```haskell
@@ -843,11 +894,10 @@ deriving newtype instance (Carrier m, Threaders '[ErrorThreads, StateThreads] m 
                        => Carrier (ErrorStateC m)
 ```
 
-
-You may want to define a `Carrier` instance manually, instead of deriving it. This is explored in the next section. 
+You may instead want to define a `Carrier` instance manually, instead of deriving it. How to do this is detailed in the next section. 
 
 ## With novel monad transformers
-If you want to create a `Carrier` that is not a simple newtype over an existing carrier, but uses a novel monad transformer, then you need to make a `Carrier` instance manually.
+If you want to create a `Carrier` that is not a simple newtype over an existing carrier, but uses a novel monad transformer, then you have to make a `Carrier` instance manually.
 
 A `Carrier m` must define the associated derived effects `Derivs m` and primitive effects `Prims m` corresponding to the carrier, as well as the two methods `algPrims` and `reformulate`. For further reading, see [The Inner Workings of the Library](https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#implementation). 
 
@@ -882,7 +932,7 @@ Starting with `ChurchThrowC`:
 newtype ChurchThrowC e m a = ChurchThrowC {
     unChurchThrowC :: ChurchExceptT e m a
   }
-  deriving (Functor, Applicative, Monad, ...)
+  deriving (Functor, Applicative, Monad, MonadTrans, ...)
 
 instance Carrier m => Carrier (ChurchThrowC e m) where
   type Derivs (ChurchThrowC e m) = Throw e ': Derivs m
@@ -896,26 +946,28 @@ instance Carrier m => Carrier (ChurchThrowC e m) where
 `Control.Effect.Carrier` provides a variety of combinators for defining `algPrims` and `reformulate`. We'll begin by using them to define `reformulate`.
 We have access to:
 ```
-reformulate @m :: Reformulation (Derivs m) (Prims m) m
-```
-where
-```haskell
-type Reformulation r p m =
-     forall z a
-   . Monad z
-  => (forall x. m x -> z x)
-  -> (forall x. Union p z x -> z x)
-  -> Union r z a -> z a
+reformulate @m
+  :: Reformulation
+       (Derivs m)
+       (Prims m)
+       m
 ```
 We need to define:
 ```
 reformulate @(ChurchThrowC e m)
-  :: Reformulation (Throw e ': Derivs m) (Prims m) (ChurchThrowC e m)
+  :: Reformulation
+       (Throw e ': Derivs m)
+       (Prims m)
+       (ChurchThrowC e m)
 ```
 
 First of all, we have `liftReform`, which allows you to lift the monad parameter of a `Reformulation`. This allows us to get
 ```
-liftReform (reformulate @m) :: Reformulation (Derivs m) (Prims m) (ChurchThrowC e m)
+liftReform (reformulate @m)
+  :: Reformulation
+       (Derivs m)
+       (Prims m)
+       (ChurchThrowC e m)
 ```
 
 Now, we need to add `Throw e` as a derived effect. `addDeriv` is an analogue to `intepretSimple` that allows you to do this. Its type signature is:
@@ -942,7 +994,7 @@ Don't be overwhelmed: it's similar to the type signature of `interpretSimple` (w
   $ liftReform
   $ reformulate @m
 ```
-And this completes our definition of `reformulate`: this has the desired type signature
+And this completes our definition of `reformulate`; this has the desired type signature
 ```haskell
 Reformulation (Throw e ': Derivs m) (Prims m) (ChurchThrowC e m)
 ```
@@ -957,10 +1009,6 @@ given
 algPrims @m
   :: Algebra (Prims m) m
 ```
-where `Algebra` is a type synonym:
-```haskell
-type Algebra r m = forall x. Union r m x -> m x
-```
 
 If we were simply dealing with a newtype of `m`, we could set `algPrims = coerce (algPrims @m)`, but since we're transforming `m`, it's not quite that simple. In fact, it's clear that this can't be done with what we currently have access to. This is the problem with primitive effects: their handlers need to be lifted on a carrier-by-carrier basis.
 
@@ -970,7 +1018,19 @@ threads :: (Threads t p, Monad m)
         => Algebra p m
         -> Algebra p (t m)
 ```
-The "relevant monad transformer" in this case is `ChurchExceptT`. So if we add the `Threads (ChurchExceptT e) (Prims m)` constraint to our instance, we gain access to `threads :: Monad m => Algebra p m -> Algebra p (ChurchExceptT e m)`, to which we can provide `algPrims @m` to get `Algebra (Prims m) (ChurchExceptT e m)`. Finally, since `ChurchThrowC` is a newtype over `ChurchExceptT`, we can `coerce` this to get `Algebra (Prims m) (ChurchThrowC e m)`. The final definition is:
+The "relevant monad transformer" in this case is `ChurchExceptT`. So if we add the `Threads (ChurchExceptT e) (Prims m)` constraint to our instance, we gain access to
+```haskell
+threads :: Algebra (Prims m) m -> Algebra (Prims m) (ChurchExceptT e m)
+```
+to which we can provide `algPrims @m` to get
+```haskell
+Algebra (Prims m) (ChurchExceptT e m)
+```
+Finally, since `ChurchThrowC` is a newtype over `ChurchExceptT`, we can `coerce` this to get
+```hakell
+Algebra (Prims m) (ChurchThrowC e m)
+```
+The final definition is:
 ```haskell
 algPrims = coerce (thread @(ChurchExceptT e) (algPrims @m))
 ```
@@ -997,6 +1057,11 @@ And we're done.
 
 Now, let's move on to `ChurchErrorC`. As shown in [Helper primitive effects](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#helper-primitive-effects), we need a primitive effect, since we're not interpreting the higher-order `Catch` in terms of other effects, and `Optional ((->) e)` is the perfect pick:
 ```haskell
+newtype ChurchErrorC e m a = ChurchErrorC {
+    unChurchErrorC :: ChurchExceptT e m a
+  }
+  deriving (Functor, Applicative, Monad, MonadTrans, ...)
+
 instance ( Carrier m
          , Threads (ChurchExceptT e) (Prims m)
          )
@@ -1008,17 +1073,23 @@ instance ( Carrier m
 
   reformulate = ...
 ```
-Let's begin, again, with `reformulate`. Note that the tail end of our effect stack is identical to that of `ChurchThrowC`'s; and since both `ChurchErrorC` and `ChurchThrowC` are newtypes over `ChurchExceptT`, we can actually repurpose `reformulate` of `ChurchThrowC` by coercing it with the help of `coerceReform`:
+Let's once again begin with `reformulate`. Note that the tail end of our effect stack is identical to that of `ChurchThrowC`'s; and since both `ChurchErrorC` and `ChurchThrowC` are newtypes over `ChurchExceptT`, we can actually repurpose `reformulate` of `ChurchThrowC` by coercing it with the help of `coerceReform`:
 ```haskell
 coerceReform (reformulate @(ChurchThrowC e m))
-  :: Reformulation (Throw e ': Derivs m) (Prims m) (ChurchErrorC e m)
+  :: Reformulation
+       (Throw e ': Derivs m)
+       (Prims m)
+       (ChurchErrorC e m)
 ```
 Now, we want to add `Catch e` as a derived effect; problem is, we want to interpret it in terms of `Optional ((->) e)`, and that isn't present in the derived effects, here. Because of that, we'll use `addPrim` to add `Optional ((->) e)` as a primitive effect, which also gives us access to it as a derived effect:
 ```haskell
     addPrim
   $ coerceReform
   $ reformulate @(ChurchThrowC e m)
-  :: Reformulation (Optional ((->) e) ': Throw e ': Derivs m) (Optional ((->) e) ': Prims m) (ChurchErrorC e m)
+      :: Reformulation
+           (Optional ((->) e) ': Throw e ': Derivs m)
+           (Optional ((->) e) ': Prims m)
+           (ChurchErrorC e m)
 ```
 And now we're free to add `Catch e` as a derived effect, which makes use of `Optional`:
 ```haskell
@@ -1028,9 +1099,12 @@ And now we're free to add `Catch e` as a derived effect, which makes use of `Opt
   $ addPrim
   $ coerceReform
   $ reformulate @(ChurchThrowC e m)
-  :: Reformulation (Catch e ': Optional ((->) e) ': Throw e ': Derivs m) (Optional ((->) e) ': Prims m) (ChurchErrorC e m)
+    :: Reformulation
+         (Catch e ': Optional ((->) e) ': Throw e ': Derivs m)
+         (Optional ((->) e) ': Prims m)
+         (ChurchErrorC e m)
 ```
-Now we've provided both `Throw` and `Catch` as derived effects, but the type signature still isn't quite what we need it to be. We shouldn't expose that `Optional ((->) e)` as a derived effect; we needed it as such to interpret `Catch`, but to the outside user, it should only be visible as a primitive effect. To that end, we can make use of `weakenReformUnderMany`, which allows us to remove derived effects from a reformulation:
+Now we've provided both `Throw` and `Catch` as derived effects, but the type signature still isn't quite what we need it to be. We shouldn't expose that `Optional ((->) e)` as a derived effect; we needed it as such to interpret `Catch`, but to the outside user, it should only be visible as a primitive effect. To fix that, we can make use of `weakenReformUnderMany`, which allows us to remove derived effects from a reformulation:
 ```haskell
                        -- v What effects to remove
     weakenReformUnderMany @'[Optional ((->) e)] @'[Catch e]
@@ -1041,7 +1115,10 @@ Now we've provided both `Throw` and `Catch` as derived effects, but the type sig
   $ addPrim
   $ coerceReform
   $ reformulate @(ChurchThrowC e m)
-  :: Reformulation (Catch e ': Throw e ': Derivs m) (Optional ((->) e) ': Prims m) (ChurchErrorC e m)
+      :: Reformulation
+           (Catch e ': Throw e ': Derivs m)
+           (Optional ((->) e) ': Prims m)
+           (ChurchErrorC e m)
 ```
 Both of the type applications to `weakenReformUnderMany` are needed. But since we're only have one effect on the top of the stack before the effects to remove, we can actually use the simpler `weakenReformUnder`, which lets us omit the second type application:
 ```haskell
@@ -1053,7 +1130,10 @@ Both of the type applications to `weakenReformUnderMany` are needed. But since w
   $ addPrim
   $ coerceReform
   $ reformulate @(ChurchThrowC e m)
-  :: Reformulation (Catch e ': Throw e ': Derivs m) (Optional ((->) e) ': Prims m) (ChurchErrorC e m)
+    :: Reformulation
+         (Catch e ': Throw e ': Derivs m)
+         (Optional ((->) e) ': Prims m)
+         (ChurchErrorC e m)
 ```
 And we're done with `reformulate`.
 
