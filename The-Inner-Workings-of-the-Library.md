@@ -8,15 +8,15 @@
 - [Carrier Class vs. Free Monad][]
 - [What about `eff`?][]
 
-[Background]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#background
-[First-order and higher-order effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#first-order-and-higher-order-effects
-[`weave` and its problems]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#weave-and-its-problems
-[Reformulation into Primitives]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#reformulation-into-primitives
-[Description]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#description
-[Implementation]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#implementation
-[Issues]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#issues
-[Carrier Class vs. Free Monad]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#carrier-class-vs-free-monad
-[What about `eff`?]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#what-about-eff
+[Background]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#background
+[First-order and higher-order effects]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#first-order-and-higher-order-effects
+[`weave` and its problems]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#weave-and-its-problems
+[Reformulation into Primitives]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#reformulation-into-primitives
+[Description]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#description
+[Implementation]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#implementation
+[Issues]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#issues
+[Carrier Class vs. Free Monad]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#carrier-class-vs-free-monad
+[What about `eff`?]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#what-about-eff
 
 # Background
 
@@ -184,6 +184,13 @@ monad transformer `t` want to lift the carrier `m`, then it also needs to
 implement `Union (Prims m) (t m) a -> t m`, given only `m`'s `algPrims`. This is
 why specialized lifting is needed for primitive effects.
 
+  The type of effect handlers over a union like `algPrims` have an associated type synonym called `Algebra`:
+  ```haskell
+  type Algebra r m = forall x. Union r m x -> m x
+
+  algPrims :: Algebra (Prims m) m
+  ```
+
 * ```haskell
   reformulate :: Monad z
             => (forall x. m x -> z x)
@@ -194,12 +201,27 @@ why specialized lifting is needed for primitive effects.
 primitive effects: given *any* monad `z` such that `z` lifts `m` (which is what
 `forall x. m x -> z x` corresponds to), and a `z`-based handler over the primitive
 effects of `z`, then `reformulate` gives a `z`-based handler over the derived effects.
-This can be used to give a `m`-based handler for the derived effects of `m`
--- `reformulate id algPrims :: Union (Derivs m) m a -> m a` -- but it
-generalizes to any monad transformer that lifts `m` as well as `algPrims`:
+
+  The type of `reformulate` has an associated type synonym called `Reformulation`:
+  ```haskell
+  type Reformulation r p m =
+       forall z
+     . Monad z
+    => (forall x. z x -> m x)
+    -> Algebra p z
+    -> Algebra r z
+
+  reformulate :: Reformulation (Derivs m) (Prims m) m
+  ```
+
+  `reformulate` can be used to give a `m`-based handler for the derived effects of `m`:
+  ```haskell
+  reformulate id algPrims :: Algebra (Derivs m) m
+  ```
+but it generalizes to any monad transformer that lifts `m` as well as `algPrims`:
   ```haskell
   reformulate lift (liftAlgPrims (algPrims @m))
-    :: MonadTrans t => Union (Derivs m) (t m) a -> t m a
+    :: MonadTrans t => Algebra (Derivs m) (t m)
   ```
 
 Of course, `liftAlgPrims` doesn't exist for any arbitrary `MonadTrans t`
@@ -220,6 +242,10 @@ of `p`. This gives you:
 thread :: (Threads t p, Monad m)
        => (forall x. Union p m x -> m x)
        -> Union p (t m) a -> t m a
+```
+or
+```haskell
+thread :: (threads t p, Monad m) => Algebra p m -> Algebra p (t m)
 ```
 So a monad transformer `t` may lift `algPrims` of a `Carrier m` if
 `Threads t (Prims m)` is satisfied.
@@ -242,7 +268,7 @@ changing the order of interpreters, switching what interpreters are used for
 their respective effects such that they may be used together, or
 separating the uses of the incompatible effects using
 [split interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation)
--- but it can be difficult to figure out how to solve it.
+-- but it can be difficult to figure which of these can be used, how, and whether or not it incurs some unwanted side-effect.
 
 This issue is partially addressed by extensive documentation together with this
 wiki, but it can't be properly addressed without a much more powerful API for
@@ -265,7 +291,7 @@ code: there is no system for abstract effect handlers which application code
 may make use of and whose implementation can be decided later down the line.
 
 Although this issue does present a problem, it has a very nice workaround
-in the form of [_split interpretation_](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation).
+in the form of [_split interpretation_](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation) which helps significantly.
 However, the issue still merits further investigation to see if there's something more that can be done about it.
 A system for abstract effect handlers was actually developed together
 with the rest of the library, but was ultimately not included due to its
@@ -286,7 +312,7 @@ is very valuable for certain interpreters.
 
 For example, `Control.Effect.BaseControl`'s `baseControlToFinal` makes use of a
 `MonadBaseControl` constraint in order to interpret the `BaseControl` effect.
-That wouldn't be possible if we were operating strictly with free monads.
+That wouldn't be possible if we were working strictly with a free monad.
 Instead, `BaseControl` would have to be interpreted at the very end together
 with `runM`; but since `BaseControl` is a primitive effect, its interpretation
 would have to be separate from `runM` so it doesn't cause issues when it's not
@@ -294,19 +320,16 @@ needed, so you'd have `runM` and `runMBaseControl`. You'd need to do the same
 thing with every primitive effect that could somehow rely on the final monad,
 so you'd also have `runMUnlift`, `runMRegional`, `runMFix` etc. together with
 combinations thereof! It'd be a horrible mess. Having access to the underlying
-monad so we may place constraints on it fixes all that, and makes 
-[split interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation)
-more powerful to boot.
+monad so we may place constraints on it fixes all that. In addition, [split interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation) wouldn't be nearly as powerful without access to the
+carrier monad.
 
-In addition, interpretation wouldn't have as nice of a story using free
-monads. You'd want to operate on a free monad inside of the handler,
-just like everywhere else -- but since handlers need to be able to operate on
-any monad able to implement the same effects as the ones currently in scope,
-that becomes problematic. You need some way to offer a free monad the user
-can use effects of, but not interpret effects of.
-This does have a straight-forward, but not very pretty, solution: add a new
-opaque effect inside of the handler which the user cannot interact with in any
-way -- and thus can't interpret.
+The implementation would have other problems, too. 
+A free monad isn't actually enough to implement Reformulation into Primitives, but you can have something free monad-like -- a single, central monad instead of a type class. However, this would make interpretation problematic; you want the user to be able to operate on the central monad inside of an effect interpreter, just like everywhere else -- but since handlers need to be able to operate on any monad able to implement the same effects as the ones currently in scope, that becomes problematic. This /is/ possible to solve, but not in a pretty way.
+
+Ultimately, although a `Carrier` class isn't as easy to play around with compared
+to a concrete free monad-like construction, using such a construction instead wouldn't be as powerful or as clean.
+
+Plus, using a type class /is/ better for performance.
 
 # What about `eff`?
 So far, I've only mentioned how `in-other-words` compares to `freer-simple`,
