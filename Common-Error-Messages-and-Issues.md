@@ -1,4 +1,5 @@
-- ["Could not deduce `Member`/Overlapping instances for `Member`"][]
+- ["Could not deduce `Member`"][]
+- ["Overlapping instances for `Member`"][]
 - ["Unhandled effect"][]
 - ["Couldn't deduce `s ~ s0`"/"Couldn't match type `m1` with ... because `s` would escape its scope"][]
 - ["No instance for"/"Occurs check" when using interpreters][]
@@ -8,7 +9,8 @@
 - ["Could not match type `e0` with ..., `e0` is untouchable"][]
 - ["Could not match type `m` with `n`, `m` and `n` are bound by a quantified context"][]
 
-["Could not deduce `Member`/Overlapping instances for `Member`"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#could-not-deduce-memberoverlapping-instances-for-member
+["Could not deduce `Member`"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#could-not-deduce-memberoverlapping-instances-for-member
+["Overlapping instances for `Member`"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#overlapping-instances-for-member
 ["Unhandled effect"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#unhandled-effect
 ["Couldn't deduce `s ~ s0`"/"Couldn't match type `m1` with ... because `s` would escape its scope"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#couldnt-deduce-s--s0couldnt-match-type-m1-with--because-s-would-escape-its-scope
 ["No instance for"/"Occurs check" when using interpreters]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#no-instance-foroccurs-check-when-using-interpreters
