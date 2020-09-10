@@ -19,7 +19,7 @@
 ["Could not match type `e0` with ..., `e0` is untouchable"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#could-not-match-type-e0-with--e0-is-untouchable
 ["Could not match type `m` with `n`, `m` and `n` are bound by a quantified context"]: https://github.com/KingoftheHomeless/in-other-words/wiki/Common-Error-Messages-and-Issues#could-not-match-type-m-with-n-m-and-n-are-bound-by-a-quantified-context
 
-# "Could not deduce `Member`/Overlapping instances for `Member`"
+# "Could not deduce `Member`"
 ### Symptoms
 ```
 * Could not deduce (Member SpecificEffect (Derivs m))
@@ -32,20 +32,11 @@ OR
   from the context: Eff (SpecificEffect DifferentType) m
               -- or Effs '[..., SpecificEffect DifferentType, ...] m
 ```
-OR
-```
-* Overlapping instances for Member
-                              SpecificEffect (OtherEffect : AnotherEffect : ... : Derivs m)
-    arising from a use of `specificAction'
-```
 
 ### Cause
 This typically happens when you have a missing membership constraint for an effect
 you're using, _or_ uses of an effect is ambiguous within the code.
 
-A rarer cause for the "overlapping instances" message is that you have a polymorphic
-effect on top of the effect stack, and GHC can't figure out if it should use that or
-another effect.
 
 ### Examples of faulty code
 ```haskell
@@ -54,13 +45,6 @@ bad1 = ask >>= trace
 
 bad2 :: Eff (State Int) m => m ()
 bad2 = put 3
-
-bad3 :: forall e1 e2 m a
-      . Effs [Throw e1, Union '[Throw e2, Catch e2]] m
-     => (e2 -> Maybe e1)
-     -> m a -> m a
-bad3 from m = unionize @'[Throw e2, Catch e2] $
-  lift m `catch` \e -> maybe (throw e) throw (from e)
 ```
 
 ### Fix
@@ -78,6 +62,65 @@ good1 = ask >>= trace
 good2 :: Eff (State Int) m => m ()
 good2 = put @Int 3
 
+```
+
+# "Overlapping instances for `Member`"
+
+### Symptoms
+```
+* Overlapping instances for Member
+                              SpecificEffect '[OtherEffect, AnotherEffect,  ...]
+    arising from a use of `someFunction'
+```
+OR
+```
+* Overlapping instances for Member
+                              SpecificEffect (OtherEffect : AnotherEffect : ... : Derivs m)
+    arising from a use of `someFunction'
+```
+
+### Cause
+
+If this occurs during the final interpretation stack, this is likely because you're using an interpreter that's ambiguous in what effect it's interpreting. To see what effects are currently handled by your interpretation stack, you can use the `debugEffects` placeholder action from `Control.Effect.Debug`. Type variables within the list corresponding to `Derivs m` is a sign that you're using some interpreter ambiguously.
+
+OR, an interpreter or the main program is using an effect ambiguously.
+
+OR, a rarer cause for the "overlapping instances" message is that you have a polymorphic
+effect on top of the effect stack, and GHC can't figure out if it should use that or
+another effect. This can happen in both application and interpretation code.
+
+### Examples of faulty code
+```haskell
+bad1 :: ()
+bad1 = run $ fmap snd $ runTell $ tell "String"
+
+bad2 :: ((), ())
+bad2 = run $ runTell $ tell mempty
+
+bad3 :: forall e1 e2 m a
+      . Effs [Throw e1, Union '[Throw e2, Catch e2]] m
+     => (e2 -> Maybe e1)
+     -> m a -> m a
+bad3 from m = unionize @'[Throw e2, Catch e2] $
+  lift m `catch` \e -> maybe (throw e) throw (from e)
+```
+
+### Fix
+In the case of an interpreter that interprets an effect ambiguously, make it more specific what effect you're interpreting.
+
+In the case of an interpreter or the main program using an effect ambiguously, make it more specific what effect it should use.
+
+In the case of overlapping instances when using polymorphic effects, type applications or uses of `intro1`
+are typically enough to disambiguate uses.
+
+### Examples of fixed code
+```haskell
+good1 :: ()
+good1 = run $ fmap snd $ runTell @String $ tell "String"
+
+good2 :: ((), ())
+good2 = run $ runTell $ tell @() mempty
+
 good3 :: forall e1 e2 m a
        . Effs [Throw e1, Union '[Throw e2, Catch e2]] m
       => (e2 -> Maybe e1)
@@ -91,35 +134,26 @@ good3 from m = unionize @'[Throw e2, Catch e2] $
 ### Symptoms
 ```
 * Unhandled effect: SpecificEffect
-  You need to add an interpreter for it.
+  You need to either add or replace an interpreter in your interpretation stack so that the effect gets handled.
+  ...
 ```
-
 ### Cause
-Just what the message says. Your application code or your interpreters are making use of some effect for which
-you haven't added an interpreter for.
-
-If you think you have an interpreter for the effect the message is complaining about, then this could be because
-there's ambiguity in what effect you're interpreting when using that interpreter. To see what effects are currently handled by your interpreter stack, you can use the `debugEffects` placeholder action from `Control.Effect.Debug`.
+Just what the message says. Your application code or your interpreters are making use of some effect for which you don't have an interpreter for.
+To see what effects are currently handled by your interpretation stack, you can use the `debugEffects` placeholder action from `Control.Effect.Debug`.
 
 ### Examples of faulty code
 ```haskell
-bad1 :: (String, ())
-bad1 = run $ runTell $ pass (tell "tell" >> return ((++"writer"), ()))
-
-bad2 :: ()
-bad2 = run $ fmap fst $ runTell $ tell "String"
+bad :: (String, ())
+bad = run $ runTell $ pass (tell "tell" >> return ((++"writer"), ()))
 ```
 
 ### Fix:
-Add an interpreter for the missing effect. In the case of ambiguous types when using an interpreter, use type applications to make it more specific what effect you're interpreting.
+Add an interpreter for the missing effect, or replace an existing interpreter with a stronger version that covers the missing effect.
 
 ### Examples of fixed code
 ```haskell
-good1 :: (String, ())
-good1 = run $ runWriter $ pass (tell "tell" >> return ((++"writer"), ()))
-
-good2 :: ()
-good2 = run $ fmap fst $ runTell @String $ tell "String"
+good :: (String, ())
+good = run $ runWriter $ pass (tell "tell" >> return ((++"writer"), ()))
 ```
 
 # "Couldn't deduce `s ~ s0`"/"Couldn't match type `m1` with ... because `s` would escape its scope"
@@ -314,7 +348,7 @@ constraint, and GHC can't prove `x ~ StM m x`.
 ```haskell
 bad1 :: IO [(String, ())]
 bad1 = runM @IO $ runLogic $ writerToIO @String $ pure ()
-               -- ^ 'ErrorC' isn't @MonadMask@
+               -- ^ 'LogicC' isn't @MonadMask@
 
 bad2 :: IO (Either String ())
 bad2 = runM $ runError $ concToIO $ pure ()
@@ -479,7 +513,7 @@ bad = run $ interpretSimple @Layer (\(Layer m) -> return m) $ pure ()
 ```
 
 ### Fix
-[Consult the *Making Effects `RepresentationalEff`* section on the *Advanced topics* wiki page.](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#making-effects-representationaleff)
+[Consult the _Making Effects `RepresentationalEff`_ section on the _Advanced topics_ wiki page.](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#making-effects-representationaleff)
 
 ### Examples of fixed code
 ```haskell
