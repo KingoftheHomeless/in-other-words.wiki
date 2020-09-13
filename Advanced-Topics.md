@@ -470,7 +470,8 @@ An effect is _derived_ or _primitive_ depending on how its interpreted (an effec
 The effects users usually deal with -- including effects they define for themselves -- are derived, meaning they're interpreted in terms
 of other effects or first-order operations of the current monad. Primitive effects are higher-order effects whose interpretations need to
 operate directly on the current monad in order to perform higher-order operations on it. Handlers of any such effect need to be lifted
--- which is called _threading_ that effect -- on a carrier-by-carrier basis.
+-- which is called _threading_ that effect -- on a carrier-by-carrier basis, and this is done by making instances of the `ThreadsEff`
+class.
 
 Interpreters may emit threading constraints, which correspond to the ability of the carrier used by the interpreter to thread the
 primitive effects currently in use by the program. This is why certain effect interpreters can't be used together: one requires
