@@ -462,7 +462,7 @@ Because of this, `in-other-words` makes use of `interpretViaHandler` for its int
 
 **For inexperienced users or users where performance is secondary, then `interpretSimple` and `-Simple` variants of interpretations are typically the better choices.**
 
-The reason why `interpret` gets to be called `interpret` (instead of having `interpretSimple` be called `inteprret` and `interpret` be called, say, `interpretFast`) is the hope that [quick look impredicativity](https://github.com/ghc-proposals/ghc-proposals/blob/master/proposals/0274-quick-look-impredicativity.rst) will solve the issues with `interpret`, at which point it may become the go-to instead of `interpretSimple`.
+The reason why `interpret` gets to be called `interpret` (instead of having `interpretSimple` be called `interpret` and `interpret` be called, say, `interpretFast`) is the hope that [quick look impredicativity](https://github.com/ghc-proposals/ghc-proposals/blob/master/proposals/0274-quick-look-impredicativity.rst) will solve the issues with `interpret`, at which point it may become the go-to instead of `interpretSimple`.
 
 # Primitive effects
 `in-other-words` distinguishes between _derived_ and _primitive_ effects. For further reading, see [The inner workings of the library](https://github.com/KingoftheHomeless/in-other-words/wiki/The-inner-workings-of-the-library#description).
@@ -757,8 +757,12 @@ too many interpreters from being used). We'll try, if possible, to generalize yo
 primitive effect to the library.
 
 User-defined primitive effects are straight-forward. Interpret them using `interpretPrim`, `interpretPrimSimple`,
-or `interpretPrimViaHandler` and `PrimHandler`, then add `ThreadsEff` instances for all monad transformers
-that are able to thread your effect. The only problem is that those `ThreadsEff` instances are _a lot_
+or `interpretPrimViaHandler` and `PrimHandler`, then add `ThreadsEff` instances for every monad transformer that
+has a corresponding threading constraint that is able to thread your effect. For example, `ErrorThreads`
+corresponds to `ExceptT`, so you should make a `ThreadsEff (ExceptT e) YourEffect` instance if you can.
+You _don't_ have to add `ThreadsEff` instances for carriers or `IdentityT`.
+
+The only problem is that those `ThreadsEff` instances are still _a lot_
 of boilerplate, and when writing them, you'll be living in the bad old days of `mtl` at its worst. 
 
 # Effect Newtypes
