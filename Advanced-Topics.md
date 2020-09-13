@@ -477,12 +477,36 @@ primitive effects currently in use by the program. This is why certain effect in
 a primitive effect that can't be threaded by the other. You can look at the documentation of a threading constraint to see what
 primitive effects it may accept. Threading constraints are placed with the help of `Threaders`.
 
-Sometimes, users also needs higher-order access to the current monad for the interpretation of their own effects.
+To clarify how primitive effects work, consider the interpreter
+```haskell
+bracketToIO :: (Carrier m, MonadMask m)
+            => BracketToIOC m a
+            -> m (Either e a)
+```
+which interprets the `Bracket` effect. What this _actually means_ is that `BracketToIOC` adds upon the derived effects of `m` -- `Derivs m` -- with that effect:
+```haskell
+Derivs (BracketToIOC m) = Bracket ': Derivs m
+```
+What underlying effects a program may have access to is determined by `Derivs`, and because `BracketToIOC` extends upon it, this means that the program passed to `bracketToIO` can make use of actions of `Bracket`.
+
+In a similar way, interpreters may also add effects to the list of primitive effects of `m` -- `Prims m`.
+In this case, the only way `bracketToIO` can interpret `Bracket` is if it has direct access to `m` in the handler, so it may use the methods of `MonadMask m`. So `Bracket` is also added as a primitive effect:
+```haskell
+Prims (BracketToIOC m) = Bracket ': Prims m
+```
+Obs. that effects in `Prims` don't have to directly match an effect in `Derivs`. For example, `runError` makes use of `Optional ((->) e)` as a primitive effect to interpret `Catch e`, but doesn't expose `Optional ((->) e)` as a derived effect. How this works is discussed later in [_helper primitive effects_](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#helper-primitive-effects).
+
+Despite their similarities, `Prims` is _very_ different from `Derivs`. Adding derived effects provides a benefit to the user of an interpreter -- adding primitive effects does not:
+* More effects in `Derivs` means greater variety of effects a program may use. More effects in `Prims` means lesser variety of interpreters a program may use.
+* Interpreters add effects in `Derivs` to provide power to the program. Interpreters add effects in `Prims` only to provide power to themselves.
+* Once an effect of `Derivs` is consumed by an interpreter, the program can no longer make use of it. Once an effect of `Prims` is consumed by an interpreter, then the program is no longer restricted by it.
+
+Sometimes, users also need higher-order access to the current monad for the interpretation of their own effects.
 **However, interpreting user-defined effects as primitives is problematic, because primitive effects suffer from the _O(n<sup>2</sup>)_**
 **instances problem**. In fact, the hope is that users _never_ have to do this. Instead, if the need arises, users are
 intended to make use of _helper primitive effects_ to gain the power they need to interpret their own effects.
 
-You can gain access to various combinators involving primitive effects by importing `Control.Effect.Primitive`.
+Various combinators involving primitive effects are offered by the `Control.Effect.Primitive` module.
 
 ## Helper primitive effects
 
@@ -511,6 +535,8 @@ type ErrorAsExcC e = CompositionC
   , InterpretSimpleC (Throw e)
   ]
 
+-- Derivs (ErrorAsExcC e m) = Catch e ': Throw e ': Derivs m
+-- Prims (ErrorAsExcC e m)  = Prims m
 runErrorAsExc :: ( Exception e
                  , C.MonadCatch m
                  , Threaders '[ReaderThreads] m p
@@ -535,6 +561,8 @@ type ErrorAsExcC e = CompositionC
   , InterpretSimpleC (Throw e)
   ]
 
+-- Derivs (ErrorAsExcC e m) = Catch e ': Throw e ': Derivs m
+-- Prims (ErrorAsExcC e m)  = Catch e ': Prims m
 runErrorAsExc :: ( Exception e
                  , C.MonadCatch m
                  , Threaders '[ReaderThreads] m p
@@ -588,6 +616,8 @@ type ErrorAsExcC e = CompositionC
   , InterpretSimpleC (Throw e)
   ]
 
+-- Derivs (ErrorAsExcC e m) = Catch e ': Throw e ': Derivs m
+-- Prims (ErrorAsExcC e m)  = Optional ((->) e) ': Prims m
 runErrorAsExc :: ( Exception e
                  , C.MonadCatch m
                  , Threaders '[ReaderThreads] m p
