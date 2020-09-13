@@ -4,6 +4,7 @@
 - [Reformulation into Primitives][]
   - [Description][]
   - [Implementation][]
+    - [Implementation of `Union`][]
   - [Issues][]
 - [Carrier Class vs. Free Monad][]
 - [What about `eff`?][]
@@ -174,15 +175,21 @@ The `class Monad m => Carrier m` is the underlying mechanism with which effects
 are interpreted.
 It has two associated types: the list of derived effects `Derivs m`, and the
 list of primitive effects `Prims m`.
+
 The two minimal methods of `Carrier` are as follows:
 
 * ```haskell
   algPrims :: Union (Prims m) m a -> m a
   ```
-  This is a handler over the union of `m`:s primitive effects. Note that if any
-monad transformer `t` want to lift the carrier `m`, then it also needs to
-implement `Union (Prims m) (t m) a -> t m`, given only `m`'s `algPrims`. This is
-why specialized lifting is needed for primitive effects.
+  This is a handler over the union of `m`:s primitive effects.
+  You can make a `Union` through the function
+  `inj :: Member e r => e m a -> Union r m a`,
+  so what this means is that if an effect `e` is a member of `Prims m`,
+  then you're able to handle it by convertng `e m a` to `Union (Prims m) m a`,
+  and then pass it into `algPrims`.
+  Note that if any monad transformer `t` want to lift the carrier `m`, then it also needs to
+  implement `Union (Prims m) (t m) a -> t m a`, given only `m`'s `algPrims`. This is
+  why specialized lifting is needed for primitive effects.
 
   The type of effect handlers over a union like `algPrims` have an associated type synonym called `Algebra`:
   ```haskell
@@ -247,13 +254,50 @@ or
 ```haskell
 thread :: (threads t p, Monad m) => Algebra p m -> Algebra p (t m)
 ```
-So a monad transformer `t` may lift `algPrims` of a `Carrier m` if
-`Threads t (Prims m)` is satisfied.
+So a monad transformer `t` may lift `algPrims` of a `Carrier m` if `Threads t (Prims m)` is satisfied.
+In addition, any newtype of `t` -- say, `u` -- is also able to lift `algPrims` of a `Carrier m` if
+`Threads t (Prims m)` is satisfied, simply through coercing the `Algebra`:
+```haskell
+coerce (thread @t (algPrims @m)) :: Algebra (Prims m) (u m)
+```
+So you only need one `ThreadsEff` instance per unique primitive effect and
+representationally unique monad transformer.
 
 This forms the basis of *threading constraints*, which are emitted by various
-interpreters within the library. These are constraints that the carrier the
-interpreter makes use of is able to thread all the primitive effects currently
+interpreters within the library. These are constraints that the underlying monad transformer
+that the interpreter makes use of is able to thread all the primitive effects currently
 in use.
+
+### The implementation of `Union`:
+I skipped a brief detail in the previous section; namely, how `Union` is implemented:
+```haskell
+data Union r m a where
+  Union :: Coercible z m => ElemOf e r -> e z a -> Union r m a
+```
+where `ElemOf` is a proof of where `e` is located in the list `r`.
+
+Note that since we don't have `m` enclosed in the inner `e`, `Union r m a` is always representational in `m`.
+This makes `Algebra r m` representational in `m`, which is very important for various reasons, including:
+* Making it so `Threads t (Prims m)` is enough for any newtype of `t` to lift `algPrims @m`,
+  like mentioned in the previous section. Otherwise, all the required `ThreadsEff` would be
+  impossible to manage.
+* Making `Carrier` newtype-derivable
+
+But because of this, in order to actually handle a `Union`, we need some way to convert the inner
+`e z a` back to `e m a` when it's time to interpret `e`.
+This is where the `Coercible z m` constraint in the constructor comes in:
+as long as `e` is representational in the monad parameter,
+it's possible to convert `e z a` to `e m a` via `coerce`.
+
+This is where the library's only universal constraint on effects comes from:
+```haskell
+class (forall m n x. Coercible m n => Coercible (e m x) (e n x))
+   => RepresentationalEff e
+```
+Fortunately, this incurs almost no usability cost:
+* Users don't have to make any instances for it! The quantified constraint is automatically figured out by the compiler.
+* Most effects satisfies it...
+* ... [and when one doesn't, it can typically be rewritten so that it does.](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#making-effects-representationaleff)
 
 ## Issues
 Although it solves all the problems with `weave`, reformulation into primitives
