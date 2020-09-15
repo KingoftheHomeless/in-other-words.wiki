@@ -15,6 +15,7 @@
 - [Novel Carriers][]
   - [Carrier newtypes][]
   - [With novel monad transformers][]
+- [Effect Interception][]
 
 [Effect Reinterpretation]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#effect-reinterpretation
 [Local and Global State Semantics]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#local-and-global-state-semantics
@@ -33,6 +34,7 @@
 [Novel Carriers]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#novel-carriers
 [Carrier newtypes]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#carrier-newtypes
 [With novel monad transformers]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#with-novel-monad-transformers
+[Effect Interception]: https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#effect-interception
 
 # Effect Reinterpretation
 `in-other-words` provides a variety of tools to introduce effects,
@@ -1217,3 +1219,94 @@ class    (forall e. Threads (ChurchExceptT e) p) => ChurchErrorThreads p
 instance (forall e. Threads (ChurchExceptT e) p) => ChurchErrorThreads p
 ```
 This is a lot of boilerplate, and there's no way to avoid it in this case. Of course, if you're using a completely novel monad transformer, you're _probably_ not a typical user, but rather a library writer/contributer and can bear to do it.
+
+# Effect Interception
+Two of the most complicated effects offered by the library -- and among the most powerful -- are `Intercept` and its brother `InterceptCont`.
+These effects allow you to _modify_ how actions of a specific first-order effect are executed within a region.
+
+This is very useful for defining certain higher-order effects that even `mtl` would have serious issues with.
+For example, imagine the following effect:
+```haskell
+data Editorialized o :: Effect where
+  Submit :: o -> Editorialized o m ()
+  Edit   :: (o -> m (Maybe o)) -> m a -> Editorialized o m a
+```
+The intent here is that when you call `edit` upon a region, the passed function will be called at each point `submit` is called within the region,
+and study, modify, and/or reject each `submit`ted `o`.
+
+Believe it or not, `Intercept` is really the only good way to define an interpreter for this effect! The trick is to interpret it in terms of a first order effect and interceptions on that effect. In this case, the first-order effect of choice is rather obvious: `Tell o`. Here's how an `editorializedToTell` interpreter would look like:
+
+```haskell
+type EditorializedToTellC o = CompositionC
+ '[ ReinterpretSimpleC (Editorialized o)
+      '[Intercept (Tell o), InterceptCont (Tell o), Tell o]
+  , InterceptContC (Tell o)
+  ]
+
+editorializedToTell :: forall o m a p
+                     . ( Eff (Tell o) m
+                       , Threaders '[SteppedThreads, ReaderThreads] m p
+                       )
+                    => EditorializedToTellC o m a -> m a
+editorializedToTell =
+    runInterceptCont
+  . reinterpretSimple (\case
+      Submit o -> tell o
+      Edit f m ->
+        intercept @(Tell o)
+          (\(Tell o) -> f o >>= \case
+              Just o' -> tell o'
+              Nothing -> pure ()
+          )
+          m
+    )
+  . runComposition
+```
+This seems simple, but there are a lot of things to keep in mind here.
+
+* Note `runInterceptCont @eff` interprets three effects: `Intercept eff`,  'InterceptCont eff`, and `eff`. In this case (where `eff = Tell o`),
+we prevent all three from being exposed (using `reinterpretSimple`) to the outside world.
+* Because we hide the `Tell o` interpreted by `runInterceptCont`, all `tell`s (not `submit`s) in application code _won't_ get intercepted by our uses of `intercept`. You may or may not want that behaviour. If you don't want it, it's as simple as removing `Tell o` from the list of effects `ReinterpretC` hides.
+* If any interpreter run after `editorializedToTell` uses the `Tell o` effect, then those uses of `tell` won't get intercepted, even if we don't hide the `Tell o` effect. To prevent this happening, you typically want to follow up a use of `runInterceptCont @eff` by immediately interpeting `eff`.
+
+Let's follow the advice from the last bullet point and combine our `editorializedToTell` interpreter with an interpreter for `Tell o`.
+
+```haskell
+
+type EditorializedC o = CompositionC
+ '[ IntroUnderC (Editorialized o) '[Tell o]
+  , EditorializedToTellC o
+  , TellListC o
+  ]
+
+runEditorialized :: ( Carrier m
+                    , Threaders '[SteppedThreads, ReaderThreads, WriterThreads] m p
+                    )
+                 => EditorializedC o m a
+                 -> m ([o], a)
+runEditorialized =
+    runTellList
+  . editorializedToTell
+  . introUnder
+  . runComposition
+```
+This works, but it has a significant problem; that `WriterThreads` threading constraint! `runInterceptCont` makes use of the primitive effect `Unravel`, and _`WriterThreads` doesn't accept it_! This means although you can use `runEditorialized` once, you can't use it multiple times; or combine it with any other interpreter that may use `runInterceptCont`.
+Because of this problem, the `Control.Effect.Intercept` module actually offers alternative interpreters for `State` and `Tell` that can be used in place of the regular ones; these interpreters emit a `SteppedThreads` threading constraint instead of the normal threading constraint of the corresponding interpreter, and `SteppedThreads` _does_ accept `Unravels`, getting rid of the issue:
+```haskell
+type EditorializedC o = CompositionC
+ '[ IntroUnderC (Editorialized o) '[Tell o]
+  , EditorializedToTellC o
+  , SteppedC (Tell o) o
+  ]
+
+runEditorialized :: ( Carrier m
+                    , Threaders '[SteppedThreads, ReaderThreads] m p
+                    )
+                 => EditorializedC o m a
+                 -> m ([o], a)
+runEditorialized =
+    runTellListStepped
+  . editorializedToTell
+  . introUnder
+  . runComposition
+```
