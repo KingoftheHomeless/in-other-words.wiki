@@ -1264,10 +1264,10 @@ editorializedToTell =
 ```
 This seems simple, but there are a lot of things to keep in mind here.
 
-* Note `runInterceptCont @eff` interprets three effects: `Intercept eff`,  'InterceptCont eff`, and `eff`. In this case (where `eff = Tell o`),
+* `runInterceptCont @eff` interprets three effects: `Intercept eff`,  'InterceptCont eff`, and `eff`. In this case (where `eff = Tell o`),
 we prevent all three from being exposed (using `reinterpretSimple`) to the outside world.
 * Because we hide the `Tell o` interpreted by `runInterceptCont`, all `tell`s (not `submit`s) in application code _won't_ get intercepted by our uses of `intercept`. You may or may not want that behaviour. If you don't want it, it's as simple as removing `Tell o` from the list of effects `ReinterpretC` hides.
-* If any interpreter run after `editorializedToTell` uses the `Tell o` effect, then those uses of `tell` won't get intercepted, even if we don't hide the `Tell o` effect. To prevent this happening, you typically want to follow up a use of `runInterceptCont @eff` by immediately interpeting `eff`.
+* If any interpreter run after `editorializedToTell` uses the `Tell o` effect, then those uses of `tell` won't get intercepted, even if we don't hide the `Tell o` effect. To prevent this happening, you typically want to follow up a use of `runInterceptCont @eff` by immediately interpreting `eff`.
 
 Let's follow the advice from the last bullet point and combine our `editorializedToTell` interpreter with an interpreter for `Tell o`.
 
@@ -1291,12 +1291,12 @@ runEditorialized =
   . runComposition
 ```
 This works, but it has a significant problem; that `WriterThreads` threading constraint! `runInterceptCont` makes use of the primitive effect `Unravel`, and _`WriterThreads` doesn't accept it_! This means although you can use `runEditorialized` once, you can't use it multiple times; or combine it with any other interpreter that may use `runInterceptCont`.
-Because of this problem, the `Control.Effect.Intercept` module actually offers alternative interpreters for `State` and `Tell` that can be used in place of the regular ones; these interpreters emit a `SteppedThreads` threading constraint instead of the normal threading constraint of the corresponding interpreter, and `SteppedThreads` _does_ accept `Unravels`, getting rid of the issue:
+Because of this problem, the `Control.Effect.Intercept` module actually offers alternative interpreters for `State` and `Tell` that can be used in place of the regular ones. These interpreters emit a `SteppedThreads` threading constraint instead of the normal threading constraint of each corresponding interpreter, and `SteppedThreads` _does_ accept `Unravels`, getting rid of the issue:
 ```haskell
 type EditorializedC o = CompositionC
  '[ IntroUnderC (Editorialized o) '[Tell o]
   , EditorializedToTellC o
-  , SteppedC (Tell o) o
+  , SteppedC (Tell o)
   ]
 
 runEditorialized :: ( Carrier m
