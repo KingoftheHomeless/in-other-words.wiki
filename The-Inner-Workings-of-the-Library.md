@@ -4,7 +4,7 @@
 - [Reformulation into Primitives][]
   - [Description][]
   - [Implementation][]
-    - [Implementation of `Union`][]
+    - [The Implementation of `Union`][]
   - [Issues][]
 - [Carrier Class vs. Free Monad][]
 - [What about `eff`?][]
@@ -15,6 +15,7 @@
 [Reformulation into Primitives]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#reformulation-into-primitives
 [Description]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#description
 [Implementation]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#implementation
+[The Implementation of `Union`]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#the-implementation-of-union
 [Issues]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#issues
 [Carrier Class vs. Free Monad]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#carrier-class-vs-free-monad
 [What about `eff`?]: https://github.com/KingoftheHomeless/in-other-words/wiki/The-Inner-Workings-of-the-Library#what-about-eff
