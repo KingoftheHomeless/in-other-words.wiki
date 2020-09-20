@@ -101,8 +101,8 @@ you need `IntroC` and `introUnderMany`, and combine them with `interpret`. Here'
 
 ```haskell
 type AccumLogC m =
-  --              v the top effects of the stack under which new effects are introduced
-  IntroUnderManyC '[Tell String, Ask String] '[State String] (
+  --     v the top effects of the stack under which new effects are introduced
+  IntroC '[Tell String, Ask String] '[State String] (
   InterpretSimpleC (Tell String) ( --        ^ the newly introduced effects
   InterpretSimpleC (Ask String) (
   StateC String m
@@ -132,7 +132,8 @@ type Derivs (AccumLogC m) = Tell String ': Ask String ': Derivs m
 ## `CompositionC`
 There are two problems with `CounterC` and `AccumLogC`:
 * They're made up of multiple monad transformers, so if you want to lift `m` to `AccumLogC m`/`CounterC m`, you need to use `lift` multiple times.
-* Because the monad transformers are discrete, a nefarious user could, say, create an evil `StateC String m`/`StateC Int m` value, lift it a couple of times, and then
+* Because the monad transformers are discrete, it exposes the internal implementation of the interpreters in a way users may mess around with.
+For example, there's nothing stopping users from, say, creating a `StateC String m`/`StateC Int m` value, lift it a couple of times, and then
 pass it into `runAccumLog`/`runCounter`, which then won't do the right thing.
 
 The solution to both of these problems is a monad transformer that composes monad transformer: `CompositionC`.
@@ -144,7 +145,7 @@ Here's how `AccumLogC` would look like using `CompositionC`:
 ```haskell
 
 type AccumLogC = CompositionC
- '[ IntroUnderManyC '[Tell String, Ask String] '[State String]
+ '[ IntroC '[Tell String, Ask String] '[State String]
   , InterpretSimpleC (Tell String)
   , InterpretSimpleC (Ask String)
   , StateC String
@@ -172,7 +173,7 @@ Here's how you would implement `AccumLogC` using `interpret` instead of `interpr
 ```haskell
 
 type AccumLogC' s s' = CompositionC
- '[ IntroUnderManyC '[Tell String, Ask String] '[State String]
+ '[ IntroC '[Tell String, Ask String] '[State String]
   , InterpretC (ViaReifiedH s)  (Tell String)
   , InterpretC (ViaReifiedH s') (Ask String)
   , StateC String
@@ -205,7 +206,7 @@ runAccumLog m =
   $ runComposition
   $ m
 ```
-Pretty terrible. Only use this if you _really_ want the usability benefits `CompositionC` gives you and the performance benefits `interpret` gives you (and you can't use use `interpretViaHandler`).
+Pretty terrible. Only use this if you _really_ want the usability benefits `CompositionC` gives you and the performance benefits `interpret` gives you (and you can't use `interpretViaHandler`).
 
 # Local and Global State Semantics
 Like `polysemy`, `fused-effects`, and even `mtl`, the order of certain interpreters could matter for how the effects they interpret interact with one another. 
@@ -406,9 +407,10 @@ main =
   $ mainProgam
 ```
 
-Note that unlike the other examples, these interpretations don't make use of `liftBase`, meaning `DoLocalStateStuff` could be higher-order if it needs to be (using `lift` in the interpretations as necessary). This doesn't work for all effects, however: `errorToIO` has a `MonadCatch` constraint, so if we, say, instead had `DoLocalErrorStuff` and wanted `doLocalErrorStuffToIO`, then it _would_ need to use `liftBase`, so `DoLocalErrorStuff` better not be higher-order.
+Note that unlike the other examples, these interpretations don't make use of `liftBase`, meaning `DoLocalStateStuff` could be higher-order if it needs to be (using `lift` in the interpretations as necessary). This doesn't work for every interpreter, however: say we instead had `DoLocalErrorStuff` and wanted `doLocalErrorStuffToIO`. `errorToIO` has a `MonadCatch` constraint, so if we want to use that to implement `doLocalErrorStuffToIO`, we _would_ need to use `liftBase`, so `DoLocalErrorStuff` better not be higher-order. This can sometimes be worked around; interpreters that place constraints on the carrier sometimes have an alternative version that relies on an effect insted. For `errorToIO`, that alternative interpreter is `errorToErrorIO`.
+By using that, you avoid placing the `MonadCatch` constraint, and thus you don't need to use `liftBase`. This comes at a cost: you need to run `errorIOToIO` somewhere in your interpretation stack, and `errorIOToIO` imposes a primitive effect. So if you can use `liftBase` with `errorToIO` instead, you probably should.
 
-Split interpretation can be used to solve both the problems of incompatible effects and local interpretations simultaneously. `NonDet` is another effect which can't gel with `Conc`, but if you only need it within a region, you can do this:
+Split interpretation can be used to solve both the problems of incompatible effects and abstract effect interpretation simultaneously. `NonDet` is another effect which can't gel with `Conc`, but if you only need it within a region, you can do this:
 
 ```haskell
 data DoLocalNonDetStuff m a where
@@ -462,7 +464,7 @@ interpreter, you can't use values of the environment inside of the handler, whic
 
 Because of this, `in-other-words` makes use of `interpretViaHandler` for its interpreters as much as possible -- and for every interpreter where `interpretViaHandler` can't be used, it provides both a regular variant that makes use of `interpret` internally, and a variant that makes use of `interpretSimple` internally.
 
-**For inexperienced users or users where performance is secondary, then `interpretSimple` and `-Simple` variants of interpretations are typically the better choices.**
+**For inexperienced users or for users where performance is secondary, `interpretSimple` and `-Simple` variants of interpretations are typically the better choices.**
 
 The reason why `interpret` gets to be called `interpret` (instead of having `interpretSimple` be called `interpret` and `interpret` be called, say, `interpretFast`) is the hope that [quick look impredicativity](https://github.com/ghc-proposals/ghc-proposals/blob/master/proposals/0274-quick-look-impredicativity.rst) will solve the issues with `interpret`, at which point it may become the go-to instead of `interpretSimple`.
 
