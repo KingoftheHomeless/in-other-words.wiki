@@ -380,30 +380,29 @@ Plus, using a type class /is/ better for performance.
 So far, I've only mentioned how `in-other-words` compares to `freer-simple`,
 `polysemy`, and `fused-effects`. What about [`eff`](https://github.com/hasura/eff)?
 
-It's complicated. `eff` is very different from most other effect libraries in that
-it isn't based around effect carriers under-the-hood, but rather implementing
-everything using delimited continuations. This has its pros and cons.
-Although `eff` is fairly expressive, there are effects which can't be
-implemented using delimited continuations -- such as `async`-`await` style concurrency
--- and `eff`'s [higher-order effects in general have 
-some weird semantics which -- although not truly bugs -- are unintuitive and
-differ in behaviour compared to other effect libraries, including `in-other-words`](https://github.com/hasura/eff/issues/12).
+It's complicated. `eff` is currently in a state of flux: it has [two major issues](https://github.com/hasura/eff/issues/12),
+one of them being [type unsafety that's non-trivial to fix](https://github.com/hasura/eff/issues/13).
+I'm sure these can be solved, but it'd require a revamp to `eff`'s interface (which could be small or large).
+In general, `eff` is very much under development; the `eff` of today will not be the `eff` of tomorrow.
+This makes it very difficult to actually compare the libraries.
 
-This is not a clear-cut case of one being better than the other.
-Ultimately, `eff` and `in-other-words` have different priorities:
-`eff` prioritizes performance, simplicity, and predictability,
-while `in-other-words` prioritizes expressibility.
-In fact, even in that department `in-other-words` doesn't have `eff`
-entirely beat: `eff`'s approach allows for **much** nicer coroutines.
-`in-other-words` requires you to do workarounds if you want to, say,
-store coroutines using a `State` effect, but
-`eff`'s free monad-like approach means that isn't necessary.
+But never mind that; let's instead consider what `eff` sets out to achieve. `eff`'s mission statement
+is to have a simple, predictable yet satisfyingly expressive interface while being very fast.
+This is in contrast to `in-other-words`, whose top priorities only contain one item:
+expressibility.
 
-It should also be noted that `eff` is experimental and very much under development,
-so anything I've mentioned may be subject to change.
+This doesn't mean `eff` is better than `in-other-words`, or worse; although they are both
+effect system -- their interfaces and overarching purpose are very similar -- they serve
+different needs when it comes to the nitty gritty details.
+`in-other-words`'s worst issue is its complexity, and `eff` completely beats it in this regard.
+However, if `eff` keeps itself exclusively to its delimited continuations , then it could
+never model effects such as `async`/`await`.
 
-When it comes to performance, `in-other-words` could never beat `eff`.
-Although it may be possible that some subset of effects `in-other-words` offer
-could be adapted such that the everything can ride on top of the
-delimited continuation primops and IO that `eff` makes use of,
-I seriously doubt `in-other-words` in its entirety could.
+It would also take a lot for `eff` to have user-defined higher-order effects be as easy and
+flexible to interpret as with `in-other-words`. `in-other-words` uses tricks specific to
+it to make higher-order interpretation as easy as it is. This doesn't make it impossible for `eff`
+to achieve the same thing; but it would require figuring out tricks of its own.
+
+`eff` -- when perfected -- would be the go-to for most effect system purposes,
+due to its simplicity and speed. `in-other-words`, on the other hand, would be a
+tool for developers that need to use or represent effects that `eff` can't.
