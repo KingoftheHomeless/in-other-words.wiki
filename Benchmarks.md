@@ -1,4 +1,4 @@
-`eff` is not benchmarked due to the need for a custom compiler to build the library.
+`eff` is not benchmarked due to the need for a custom compiler to build the library, but suffice to say, it'd beat `in-other-words` and any other effect library on these benchmarks handily.
 
 The `file-sizes` benchmark is not provided due to all effect libraries performing almost exactly the same.
 
