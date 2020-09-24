@@ -382,7 +382,8 @@ So far, I've only mentioned how `in-other-words` compares to `freer-simple`,
 
 It's complicated. `eff` is currently in a state of flux: it has [two major issues](https://github.com/hasura/eff/issues/12),
 one of them being [type unsafety that's non-trivial to fix](https://github.com/hasura/eff/issues/13).
-I'm sure these can be solved, but it'd require a revamp to `eff`'s interface (likely a large one).
+These are very difficult problems, and although I don't doubt they can be solved, any solutions would likely
+require a large revamp of `eff`'s interface.
 In general, `eff` is very much under development; the `eff` of today will not be the `eff` of tomorrow.
 This makes it very difficult to actually compare the libraries.
 
