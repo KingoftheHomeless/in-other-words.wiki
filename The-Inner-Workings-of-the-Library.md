@@ -387,15 +387,16 @@ require a large revamp of `eff`'s interface.
 In general, `eff` is very much under development; the `eff` of today will not be the `eff` of tomorrow.
 This makes it very difficult to actually compare the libraries.
 
-But never mind that; let's instead consider what `eff` sets out to achieve. `eff`'s mission statement
-is to have a simple, predictable yet satisfyingly expressive interface while being very fast.
-This is in contrast to `in-other-words`, whose top priorities only contain one item:
-expressibility.
+But never mind that; let's instead consider what `eff` sets out to achieve.
+`eff`'s mission statement is to have a simple, predictable yet satisfyingly
+expressive interface while being very fast. This is in contrast to `in-other-words`,
+whose top priorities only contain one item: expressibility.
 
-This doesn't mean `eff` is better than `in-other-words`, or worse; although they are both
+This doesn't mean `eff` would be better than `in-other-words`, or worse; although they are both
 effect system -- their interfaces and overarching purpose are very similar -- they serve
 different needs when it comes to the nitty gritty details.
-`in-other-words`'s worst issue is its complexity, and `eff` completely beats it in this regard.
+`in-other-words`'s worst issue is its complexity, and `eff` completely beats it in
+this regard.
 However, if `eff` keeps itself exclusively to its delimited continuations , then it could
 never model effects such as `async`/`await`.
 
@@ -407,3 +408,5 @@ to achieve the same thing; but it would require figuring out tricks of its own.
 `eff` -- when perfected -- would be the go-to for most effect system purposes,
 due to its simplicity and speed. `in-other-words`, on the other hand, would be a
 tool for developers that need to use or represent effects that `eff` can't.
+
+But as said, `eff` needs to be perfected first. It still has a ways to go.
