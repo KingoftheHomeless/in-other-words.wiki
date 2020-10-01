@@ -1241,7 +1241,7 @@ Believe it or not, using `Intercept` is really the only good way to define an in
 ```haskell
 type EditorializedToTellC o = CompositionC
  '[ ReinterpretSimpleC (Editorialized o)
-      '[Intercept (Tell o), InterceptCont (Tell o), Tell o]
+      '[InterceptCont (Tell o), Intercept (Tell o), Tell o]
   , InterceptContC (Tell o)
   ]
 
@@ -1266,10 +1266,10 @@ editorializedToTell =
 ```
 This seems simple, but there are a lot of things to keep in mind here.
 
-* `runInterceptCont @eff` interprets three effects: `Intercept eff`,  `InterceptCont eff`, and `eff`. In this case (where `eff = Tell o`),
+* `runInterceptCont @eff` interprets three effects: `InterceptCont eff`,  `Intercept eff`, and `eff`. In this case (where `eff = Tell o`),
 we prevent all three from being exposed (using `reinterpretSimple`) to the outside world.
 * Because we hide the `Tell o` interpreted by `runInterceptCont`, all `tell`s (not `submit`s) in application code _won't_ get intercepted by our uses of `intercept`. You may or may not want that behaviour. If you don't want it, it's as simple as removing `Tell o` from the list of effects `ReinterpretC` hides.
-* If any interpreter run after `editorializedToTell` uses the `Tell o` effect, then those uses of `tell` won't get intercepted, even if we don't hide the `Tell o` effect. To prevent this happening, you typically want to follow up a use of `runInterceptCont @eff` by immediately interpreting `eff`.
+* If any interpreter run after `editorializedToTell` uses the `Tell o` effect, then those uses of `tell` won't get intercepted, _even if_ we don't hide the `Tell o` effect. To prevent this happening, you typically want to follow up a use of `runInterceptCont @eff` by immediately interpreting `eff`.
 
 Let's follow the advice from the last bullet point and combine our `editorializedToTell` interpreter with an interpreter for `Tell o`.
 
