@@ -36,7 +36,7 @@ and `Writer` has [`listen`](https://hackage.haskell.org/package/mtl-2.2.2/docs/C
 and [`put`](https://hackage.haskell.org/package/mtl-2.2.2/docs/Control-Monad-State-Class.html#v:get)
 (and what can be derived from these).
 * (One of the various definitions of) algebraic effects are higher-order effects
-whose higher-order actions are algebraic, meaning they can be implemented using
+whose higher-order actions are algebraic, which essentially means that they can be implemented using
 first-order actions. For example,
 [`<|>`](https://hackage.haskell.org/package/base-4.14.0.0/docs/Control-Applicative.html#v:-60--124--62-)
 when used for nondeterministic choice is algebraic, and 
@@ -48,7 +48,7 @@ Any effect system needs to figure out how actions of effects may be lifted
 between the various monad transformers that are used to interpret effects,
 called _effect carriers_.
 In this regard, first-order and algebraic effects are incredibly simple, since
-they all boil down to first-order actions; and there is a silver bullet that
+they all boil down to first-order actions, and there is a silver bullet that
 allows for any monad transformer to lift any first-order action easily:
 [`lift`](https://hackage.haskell.org/package/transformers-0.5.6.2/docs/Control-Monad-Trans-Class.html#v:lift).
 In this manner, first-order and algebraic effects are really the same kind of effects.
@@ -67,8 +67,7 @@ In 2014, Nicholas Wu et. al. authored
 [Effect Handlers in Scope](https://www.cs.ox.ac.uk/people/nicolas.wu/papers/Scope.pdf),
 which details an abstraction that may be used to implement higher-order effects.
 This abstraction, which I call the `weave` abstraction for lack of a better name,
-demands that every effect supports an operation called `weave`
-(or at least, the typical implementation of it does).
+demands that every effect supports an operation called `weave`.
 Roughly, `weave` allows for _threading statefulness_ through every action of
 an effect that implements it, as long as that state can be represented through a functor.
 
@@ -110,12 +109,12 @@ support these effects at all.
 
 ### `weave` requires clunky, intimidating boilerplate from the user
 
-Consider `fused-effects`' [`runInterpret`](https://hackage.haskell.org/package/fused-effects-1.1.0.0/docs/Control-Carrier-Interpret.html#v:runInterpret) and `polysemy`'s [`interpretH`](https://hackage.haskell.org/package/polysemy-1.3.0.0/docs/Polysemy.html#v:interpretH)
+Consider `fused-effects`'s [`runInterpret`](https://hackage.haskell.org/package/fused-effects-1.1.0.0/docs/Control-Carrier-Interpret.html#v:runInterpret) and `polysemy`'s [`interpretH`](https://hackage.haskell.org/package/polysemy-1.3.0.0/docs/Polysemy.html#v:interpretH)
 and corresponding [`Tactical`](https://hackage.haskell.org/package/polysemy-1.3.0.0/docs/Polysemy.html#t:Tactical)
 environment; both of these involve non-trivial boilerplate which -- even when you get used to it -- can feel clunky to
 manage.
-That boilerplate amounts to an implementation of `weave` for the interpreted
-effect: it's necessary since every effect needs to implement `weave`.
+The reason this boilerplate is necessary is because it essentially amounts to an
+implementation of `weave` for the interpreted effect -- as is required by the `weave` abstraction.
 
 First-order effects can implement `weave` trivially, so the practical implications
 of this issue is that it makes higher-order effects more intimidating and clunky
