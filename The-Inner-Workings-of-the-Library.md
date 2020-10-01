@@ -143,7 +143,7 @@ need to be lifted on a carrier-by-carrier basis.
 
 Derived effects, however, are effects --- first- or higher-order --
 that are interpreted such that the handler is described wholly in terms
-of first-order operations, and/or actions of other effects.
+of first-order operations, and/or _actions of other effects_.
 Such handlers _can_ be lifted generically, since they only use operations
 that can be lifted using `lift`, and/or actions of effects that have
 already had any specialized lifting necessary defined for them.
@@ -151,10 +151,15 @@ already had any specialized lifting necessary defined for them.
 With `in-other-words`, _O(n<sup>2</sup>)_ instances are required only over
 the number of _primitive effects_, and not all effects total like with `mtl`.
 The intention is that the need for users to interpret their own effects
-as primitives is so rare that this becomes a non-issue: `in-other-words`
-offers a slew of primitive effects with specialized lifting
-already done for them, which users may then make use of to gain whatever
-power they need to interpret their own effects.
+as primitives is so rare that this becomes a non-issue.
+Not only does `in-other-words` offer a wide variety of "normal" effects
+such as `State` and `Error`, it also provides a range of very
+general "helper" primitive effects that recapture the flexibiltycan be used by other
+interpreters to gain whatever flexibility they need; so that
+they don't have to interpret it as a primitive.
+
+This means the only reason a user would have to interpret an effect
+as a primitive is if any 
 
 Since every effect is eventually reformulated in terms of primitive effects
 (or first-order operations), this approach is called
