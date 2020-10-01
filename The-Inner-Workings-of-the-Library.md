@@ -151,15 +151,13 @@ already had any specialized lifting necessary defined for them.
 With `in-other-words`, _O(n<sup>2</sup>)_ instances are required only over
 the number of _primitive effects_, and not all effects total like with `mtl`.
 The intention is that the need for users to interpret their own effects
-as primitives is so rare that this becomes a non-issue.
-Not only does `in-other-words` offer a wide variety of "normal" effects
-such as `State` and `Error`, it also provides a range of very
-general "helper" primitive effects that recapture the flexibiltycan be used by other
-interpreters to gain whatever flexibility they need; so that
-they don't have to interpret it as a primitive.
-
-This means the only reason a user would have to interpret an effect
-as a primitive is if any 
+as primitives is so rare that this becomes a non-issue: `in-other-words`
+offers a slew of effects with any specialized lifting
+already done for them, which users may then make use of to gain whatever
+power they need to interpret their own effects.
+In particular, some of these effects are specifically designed
+to cover the extra flexibility that interpreting an effect as a
+primitive would give you.
 
 Since every effect is eventually reformulated in terms of primitive effects
 (or first-order operations), this approach is called
@@ -373,13 +371,10 @@ combinations thereof! It'd be a horrible mess. Having access to the underlying
 monad so we may place constraints on it fixes all that. In addition, [split interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation) wouldn't be nearly as powerful without access to the
 carrier monad.
 
-The implementation would have other problems, too. 
-A free monad isn't actually enough to implement Reformulation into Primitives, but you can have something free monad-like -- a single, central monad instead of a type class. However, this would make interpretation problematic; you want the user to be able to operate on the central monad inside of an effect interpreter, just like everywhere else -- but since handlers need to be able to operate on any monad able to implement the same effects as the ones currently in scope, that becomes problematic. This /is/ possible to solve, but not in a pretty way.
-
-Ultimately, although a `Carrier` class isn't as easy to play around with compared
-to a concrete free monad-like construction, using such a construction instead wouldn't be as powerful or as clean.
-
-Plus, using a type class /is/ better for performance.
+Ultimately, this is the really the only reason why a free monad wasn't used; but it's a very, very good reason.
+There are other problems with trying to use a free monad, but these are all solvable (although sometimes not cleanly).
+Although a `Carrier` class isn't as easy to play around with compared
+to a concrete free monad-like construction, using such a construction would take away too much power.
 
 # What about `eff`?
 So far, I've only mentioned how `in-other-words` compares to `freer-simple`,
