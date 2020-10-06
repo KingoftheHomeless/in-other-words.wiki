@@ -44,10 +44,9 @@ when used for nondeterministic choice is algebraic, and
 is algebraic
 (see [Monad Transformers and Modular Algebraic Effects -- what binds them together](https://www.fceia.unr.edu.ar/~mauro/pubs/haskell2019.pdf)).
 
-Any effect system needs to figure out how actions of effects may be lifted
-between the various monad transformers that are used to interpret effects,
-called _effect carriers_.
-In this regard, first-order and algebraic effects are incredibly simple, since
+Any effect system needs to figure out how actions of effects may be lifted between
+the various monad transformers that are used to interpret
+effects, called _effect carriers_.<sup id="a1">[1](#f1)</sup> In this regard, first-order and algebraic effects are incredibly simple, since
 they all boil down to first-order actions, and there is a silver bullet that
 allows for any monad transformer to lift any first-order action easily:
 [`lift`](https://hackage.haskell.org/package/transformers-0.5.6.2/docs/Control-Monad-Trans-Class.html#v:lift).
@@ -418,3 +417,8 @@ due to its simplicity and speed. `in-other-words`, on the other hand, would be a
 tool for developers that need to use or represent effects that `eff` can't.
 
 But again, `eff` must reach that point, first; it still has a ways to go.
+
+***
+<b id="f1">[1](#a1)</b> This is a overgeneralization; effect systems don't have to make use of monad transformers.
+However, any effect system will face problems heavily related to this; in a sense, the problem of lifting effect handlers
+-- for some definition of "lifting" -- _is_ fundamental to effect systems.
