@@ -228,7 +228,7 @@ effects of `z`, then `reformulate` gives a `z`-based handler over the derived ef
   ```haskell
   reformulate id algPrims :: Algebra (Derivs m) m
   ```
-but it generalizes to any monad transformer that lifts `m` as well as `algPrims`:
+  but it generalizes to any monad transformer that lifts `m` as well as `algPrims`:
   ```haskell
   reformulate lift (liftAlgPrims (algPrims @m))
     :: MonadTrans t => Algebra (Derivs m) (t m)
@@ -245,19 +245,27 @@ class ThreadsEff t e where
             => (forall x. e m x -> m x)
             -> e (t m) a -> t m a
 ```
-This is used by the `Threads t (p :: [Effect])` class, with pre-defined instances
-that stitch together `ThreadsEff` instances of `t` in order to thread every effect
-of `p`. This gives you:
+Now, in order to thread every effect of a `Prims m`, `ThreadsEff t e` instances needs to exist for every effect `e` of `Prims m`.
+
+The ability for a `t` to thread every effect of a `p` is represented through the `Threads` type class:
 ```haskell
-thread :: (Threads t p, Monad m)
-       => (forall x. Union p m x -> m x)
-       -> Union p (t m) a -> t m a
+class Threads t (p :: [Effect]) where
+  thread :: (Threads t p, Monad m)
+         => (forall x. Union p m x -> m x)
+         -> Union p (t m) a -> t m a
 ```
-or
+and this class has predefined instances that work by stitching together instances of `ThreadsEff`:
 ```haskell
-thread :: (threads t p, Monad m) => Algebra p m -> Algebra p (t m)
+instance Threads t '[]
+
+instance (ThreadsEff t e, Threads t p) => Threads t (e ': p)
 ```
-So a monad transformer `t` may lift `algPrims` of a `Carrier m` if `Threads t (Prims m)` is satisfied.
+`thread` can be viewed as:
+```haskell
+thread :: (Threads t p, Monad m) => Algebra p m -> Algebra p (t m)
+```
+So a monad transformer `t` may lift `algPrims` of a `Carrier m` if `Threads t (Prims m)` is satisfied -- that is, if a `ThreadsEff t e` instance exists for each `e` `Prims m`.
+
 In addition, any newtype of `t` -- say, `u` -- is also able to lift `algPrims` of a `Carrier m` if
 `Threads t (Prims m)` is satisfied, simply through coercing the `Algebra`:
 ```haskell
@@ -314,10 +322,10 @@ There are often various ways to work around such issues when they occur, such as
 changing the order of interpreters, switching what interpreters are used for
 their respective effects such that they may be used together, or
 separating the uses of the incompatible effects using
-[split interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation)
--- but it can be difficult to figure which of these can be used, how, and whether or not it incurs some unwanted side-effect.
+[split interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#split-interpretation)
+-- but it can be difficult to figure which of these potential solutions can be used, how they may be used, and whether or not it incurs some unwanted side-effect (for example, switching the order of interpreters could change the behaviour of your program).
 
-This issue is partially addressed by extensive documentation together with this
+The complexity and error messages issue is partially addressed by extensive documentation together with this
 wiki, but it can't be properly addressed without a much more powerful API for
 custom error messages.
 
@@ -338,8 +346,8 @@ code: there is no system for abstract effect handlers which application code
 may make use of and whose implementation can be decided later down the line.
 
 Although this issue does present a problem, it has a very nice workaround
-in the form of [_split interpretation_](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation) which helps significantly.
-However, the issue still merits further investigation to see if there's something more that can be done about it.
+in the form of [_split interpretation_](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#split-interpretation) which helps significantly.
+However, the issue still merits further investigation to see if there's something more that can be done about it; split interpretation isn't perfect.
 A system for abstract effect handlers was actually developed together
 with the rest of the library, but was ultimately not included due to its
 complexity and all-around ugliness.
@@ -379,8 +387,9 @@ to a concrete free monad-like construction, using such a construction would take
 So far, I've only mentioned how `in-other-words` compares to `freer-simple`,
 `polysemy`, and `fused-effects`. What about [`eff`](https://github.com/hasura/eff)?
 
-It's complicated. `eff` is currently in a state of flux: it has [two major issues](https://github.com/hasura/eff/issues/12),
-one of them being [type unsafety that's non-trivial to fix](https://github.com/hasura/eff/issues/13).
+It's complicated. `eff` is currently in a state of flux; to be frank, it's rather broken. It has
+[two major issues](https://github.com/hasura/eff/issues/12), one of them being
+[type unsafety that's non-trivial to fix](https://github.com/hasura/eff/issues/13).
 These are very difficult problems, and although I don't doubt they can be solved, any solutions would likely
 require a large revamp of `eff`'s interface.
 In general, `eff` is very much under development; the `eff` of today will not be the `eff` of tomorrow.
@@ -389,10 +398,10 @@ This makes it very difficult to actually compare the libraries.
 But never mind that; let's instead consider what `eff` sets out to achieve.
 `eff`'s mission statement is to have a simple, predictable yet satisfyingly
 expressive interface while being very fast. This is in contrast to `in-other-words`,
-whose top priorities only contain one item: expressibility.
+who focuses on expressibility.
 
 This doesn't mean `eff` would be better than `in-other-words`, or worse; although they are both
-effect system -- their interfaces and overarching purpose are very similar -- they serve
+effect systems -- their interfaces and overarching purpose are very similar -- they serve
 different needs when it comes to the nitty gritty details.
 `in-other-words`'s worst issue is its complexity, and `eff` completely beats it in
 this regard.
@@ -408,4 +417,4 @@ to achieve the same thing; but it would require figuring out tricks of its own.
 due to its simplicity and speed. `in-other-words`, on the other hand, would be a
 tool for developers that need to use or represent effects that `eff` can't.
 
-But as said, `eff` needs to be perfected first. It still has a ways to go.
+But again, `eff` must reach that point, first; it still has a ways to go.
