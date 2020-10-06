@@ -387,7 +387,7 @@ to a concrete free monad-like construction, using such a construction would take
 So far, I've only mentioned how `in-other-words` compares to `freer-simple`,
 `polysemy`, and `fused-effects`. What about [`eff`](https://github.com/hasura/eff)?
 
-It's complicated. `eff` is currently in a state of flux; to be frank, it's rather broken. It has
+It's complicated. `eff` is currently in a state of flux: it has
 [two major issues](https://github.com/hasura/eff/issues/12), one of them being
 [type unsafety that's non-trivial to fix](https://github.com/hasura/eff/issues/13).
 These are very difficult problems, and although I don't doubt they can be solved, any solutions would likely
