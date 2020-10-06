@@ -1230,15 +1230,17 @@ This is a lot of boilerplate, and there's no way to avoid it in this case. Of co
 Two of the most complicated effects offered by the library -- and among the most powerful -- are `Intercept` and its brother `InterceptCont`.
 These effects allow you to _modify_ how actions of a specific first-order effect are executed within a region.
 
-This is very useful for defining certain higher-order effects that even `mtl` would have serious issues with.
-For example, imagine the following effect:
+These effects serve a very specific niche: defining a class of higher-order effects that even `mtl` would have serious issues with.
+Outside of that, you __should try to avoid using `Intercept`__. Its complexity typically isn't worth it.
+
+Imagine the following effect:
 ```haskell
 data Editorialized o :: Effect where
   Submit :: o -> Editorialized o m ()
   Edit   :: (o -> m (Maybe o)) -> m a -> Editorialized o m a
 ```
-The intent here is that when you call `edit` upon a region, the passed function will be called at each point `submit` is called within the region,
-and study, modify, and/or reject each `submit`ted `o`.
+The intent here is that when you call `edit` upon a region, the passed action will be called at each point `submit` is called within the region,
+which may use effects of `m` in order to study, modify, and/or reject each `submit`ted `o`.
 
 Believe it or not, using `Intercept` is really the only good way to define an interpreter for this effect! The trick is to interpret it in terms of a first order effect and interceptions on that effect. In this case, the first-order effect of choice is rather obvious: `Tell o`. Here's how an `editorializedToTell` interpreter would look like:
 
@@ -1278,7 +1280,6 @@ we prevent all three from being exposed (using `reinterpretSimple`) to the outsi
 Let's follow the advice from the last bullet point and combine our `editorializedToTell` interpreter with an interpreter for `Tell o`.
 
 ```haskell
-
 type EditorializedC o = CompositionC
  '[ IntroUnderC (Editorialized o) '[Tell o]
   , EditorializedToTellC o
