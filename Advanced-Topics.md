@@ -355,7 +355,7 @@ In this case, the only way `bracketToIO` can interpret `Bracket` is if it has di
 ```haskell
 Prims (BracketToIOC m) = Bracket ': Prims m
 ```
-Obs. that effects in `Prims` don't have to directly match an effect in `Derivs`. For example, `runError` makes use of `Optional ((->) e)` as a primitive effect to interpret `Catch e`, but doesn't expose `Optional ((->) e)` as a derived effect. How this works is discussed later in [_helper primitive effects_](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#helper-primitive-effects).
+Note that effects in `Prims` don't have to directly match an effect in `Derivs`. For example, `runError` makes use of `Optional ((->) e)` as a primitive effect to interpret `Catch e`, but doesn't expose `Optional ((->) e)` as a derived effect. How this works is discussed later in [_helper primitive effects_](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#helper-primitive-effects).
 
 Despite their similarities, `Prims` is _very_ different from `Derivs`. Adding derived effects provides a benefit to the user of an interpreter -- adding primitive effects does not:
 * More effects in `Derivs` means greater variety of effects a program may use. More effects in `Prims` means lesser variety of interpreters a program may use.
