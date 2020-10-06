@@ -129,7 +129,7 @@ higher-order effects with none of the problems of `weave`.
 would be able to generically lift handlers of higher-order effects: you can't have such
 a mechanism and still be able to express every effect. 
 Instead, `in-other-words` uses an approach more in line to that of `mtl`:
-higher-order effects need to be lifted on a carrier-by-carrier basis.
+higher-order effects need to be lifted on a transformer-by-transformer basis.
 
 The issue with this approach is the infamous _O(n<sup>2</sup>)_ instances problem: _O(n<sup>2</sup>)_ instances are necessary over _n_ effects in order for every
 effect carrier to lift handlers of every effect. `in-other-words` solves this by
@@ -138,7 +138,7 @@ splitting effects into _derived_ and _primitive_ effects.
 Primitive effects are higher-order effects interpreted such that
 their handlers both aren't expressed in terms of other effects,
 and can't be lifted generically using `lift`. Such handlers
-need to be lifted on a carrier-by-carrier basis.
+need to be lifted on a transformer-by-transformer basis.
 
 Derived effects, however, are effects --- first- or higher-order --
 that are interpreted such that the handler is described wholly in terms
@@ -160,7 +160,7 @@ primitive would give you.
 
 Since every effect is eventually reformulated in terms of primitive effects
 (or first-order operations), this approach is called
-_reformulation into primitives_. It solves all the problems that `weave` has:
+_Reformulation into Primitives_. It solves all the problems that `weave` has:
 * Any effect carrier may be used as long as its corresponding monad transformer
 is able to lift handlers of every primitive effect _currently in use by the
 program_ (and not every primitive effect in existence).
@@ -236,7 +236,7 @@ effects of `z`, then `reformulate` gives a `z`-based handler over the derived ef
 
 Of course, `liftAlgPrims` doesn't exist for any arbitrary `MonadTrans t`
 and `Prims m`. As mentioned, handlers of primitive effects need to lifted on a
-carrier-by-carrier basis. The ability of a monad transformer to lift handlers of
+transformer-by-transformer basis. The ability of a monad transformer to lift handlers of
 an effect is called *threading* that effect, and has the corresponding
 class `ThreadsEff`:
 ```haskell
@@ -316,8 +316,8 @@ does have new issues of its own.
 
 The first is complexity. Unlike first-order effect systems or `weave`-based
 effect systems, _not all interpreters are guaranteed to work together_.
-If a primitive effect is used somewhere which some carrier isn't able to thread,
-then it will generate an (unhelpful!) compile-time error.
+If a primitive effect is used somewhere which some underlying monad transformer of a carrier
+isn't able to thread, then it will generate an (unhelpful!) compile-time error.
 There are often various ways to work around such issues when they occur, such as
 changing the order of interpreters, switching what interpreters are used for
 their respective effects such that they may be used together, or
@@ -372,7 +372,7 @@ Instead, `BaseControl` would have to be interpreted at the very end together
 with `runM`; but since `BaseControl` is a primitive effect, its interpretation
 would have to be separate from `runM` so it doesn't cause issues when it's not
 needed, so you'd have `runM` and `runMBaseControl`. You'd need to do the same
-thing with every primitive effect that could somehow rely on the final monad,
+thing with every primitive effect that could somehow rely on the final monad,c
 so you'd also have `runMUnlift`, `runMRegional`, `runMFix` etc. together with
 combinations thereof! It'd be a horrible mess. Having access to the underlying
 monad so we may place constraints on it fixes all that. In addition, [split interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation) wouldn't be nearly as powerful without access to the
