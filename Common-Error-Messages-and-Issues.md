@@ -53,9 +53,6 @@ bad2 = put 3
 Add an `Eff` or `Effs` constraint to gain access to the effect you're using. In the case of ambiguous usage,
 use type applications to specify the particular type.
 
-In the case of overlapping instances when using polymorphic effects, type applications or uses of `intro1`
-are typically enough to disambiguate uses.
-
 ### Examples of fixed code:
 ```haskell
 good1 :: Effs '[Ask String, Trace] m => m ()
