@@ -467,9 +467,6 @@ bad2 = evalState @Int 0 (trace "trace")
 You're using `interpret` or one of its friends, and you didn't specify what effect you're interpreting
 through a type signature or a type application.
 
-Note that with `reinterpret` and friends, the _second_ type application specifies the effect interpreted,
-and not the first.
-
 This happens due to a GHC bug: GHC can't infer what the effect is from the handler alone.
 
 ### Examples of faulty code
