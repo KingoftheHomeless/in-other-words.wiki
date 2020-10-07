@@ -1149,9 +1149,9 @@ And now we're free to add `Catch e` as a derived effect, which makes use of `Opt
 ```
 Now we've provided both `Throw` and `Catch` as derived effects, but the type signature still isn't quite what we need it to be. We shouldn't expose that `Optional ((->) e)` as a derived effect; we needed it as such to interpret `Catch`, but to the outside user, it should only be visible as a primitive effect. To fix that, we can make use of `weakenReformUnderMany`, which allows us to remove derived effects from a reformulation:
 ```haskell
-                       -- v What effects to remove
-    weakenReformUnderMany @'[Optional ((->) e)] @'[Catch e]
-                                              -- ^ The top effects of the stack before the effects to remove
+                       -- v The top effects of the stack before the effects to remove
+    weakenReformUnderMany @'[Catch e] @'[Optional ((->) e)] 
+                                     -- ^ What effects to remove
   $ addDeriv (\case
       Catch m h -> join $ optionally h (fmap pure m)
     )
@@ -1163,10 +1163,24 @@ Now we've provided both `Throw` and `Catch` as derived effects, but the type sig
            (Optional ((->) e) ': Prims m)
            (ChurchErrorC e m)
 ```
-Both of the type applications to `weakenReformUnderMany` are needed. But since we're only have one effect on the top of the stack before the effects to remove, we can actually use the simpler `weakenReformUnder`, which lets us omit the second type application:
+Both of the type applications to `weakenReformUnderMany` are needed. But since we're only have one effect on the top of the stack before the effects to remove, we can actually use the simpler `weakenReformUnder`, which lets us omit the first type application:
 ```haskell
                     -- v What effects to remove
     weakenReformUnder @'[Optional ((->) e)]
+  $ addDeriv (\case
+      Catch m h -> join $ optionally h (fmap pure m)
+    )
+  $ addPrim
+  $ coerceReform
+  $ reformulate @(ChurchThrowC e m)
+    :: Reformulation
+         (Catch e ': Throw e ': Derivs m)
+         (Optional ((->) e) ': Prims m)
+         (ChurchErrorC e m)
+```
+In fact, since we're only removing one effect, we can use `weakenReformUnder1`, which allows us to get rid of the other type application.
+```haskell
+    weakenReformUnder1
   $ addDeriv (\case
       Catch m h -> join $ optionally h (fmap pure m)
     )
@@ -1211,7 +1225,7 @@ instance ( Carrier m
       unChurchErrorC m `catchE` (return . h)
 
   reformulate = 
-      weakenReformUnder @'[Optional ((->) e)]
+      weakenReformUnder1
     $ addDeriv (\case
         Catch m h -> join $ optionally h (fmap pure m)
       )
