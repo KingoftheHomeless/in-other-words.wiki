@@ -357,9 +357,9 @@ bad3Part :: Eff Conc m => m String
 bad3Part = async (return "did some async stuff") >>= wait
 
 bad3MainProgram :: Effs '[Cont, Conc] m => m Int
-bad3MainProgram = do
+bad3MainProgram = callCC $ \exit -> do
   str <- bad3Part
-  return (length str)
+  exit (length str)
 
 bad3 :: IO Int
 bad3 = runM $ runCont $ concToIO $ bad3MainProgram
@@ -368,8 +368,7 @@ bad3 = runM $ runCont $ concToIO $ bad3MainProgram
 
 ### Fix
 Just like with `No instance for ThreadsEff`, the potential solutions are:
-* Switching the order of the interpreters so that the conflicting interpreter doesn't have the constraint
-  placed upon it.
+* Switching the order of the interpreters so that the conflicting interpreter doesn't have the constraint placed upon it.
 * Switching the conflicting interpreter to one whose carrier can satisfy that constraint
 * If the effects interpreted are wholly incompatible, apply [Split Interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation) to separate their uses.
 
@@ -461,10 +460,7 @@ bad2 = evalState @Int 0 (trace "trace")
 ```
 
 ### Cause
-You're using `interpret` or one of its friends, and you didn't specify what effect you're interpreting
-through a type signature or a type application.
-
-This happens due to a GHC bug: GHC can't infer what the effect is from the handler alone.
+You're using `interpret` or one of its friends, and for whatever reason GHC can't infer what effect you're trying to interpret. You need to specify what effect you're interpreting through a type signature or a type application.
 
 ### Examples of faulty code
 ```haskell
@@ -473,7 +469,7 @@ bad = runM @IO $ interpretSimple (\(Tell str) -> embed $ putStrLn str) $ tell "s
 ```
 
 ### Fix
-Add a type synonym or type application to specify what effect you're interpreting.
+Add a type signature or type application to specify what effect you're interpreting.
 
 ### Examples of fixed code
 ```haskell
