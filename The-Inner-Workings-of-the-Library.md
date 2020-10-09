@@ -172,6 +172,8 @@ as for any first-order effect system.
 `in-other-words` is also named after this approach, since it's built
 around describing effects in terms of other effects.
 
+This description of Reformulation into Primitives is very specific to monad transformers, but the idea is generalizable: if you have an effect system suffering of some equivalent of the _O(n<sup>2</sup>)_ instances problem, one approach to solving that problem would be to orient your effect system around interpreting effects in terms of other effects, such that you can reduce _n_ to a set of primitive effects which aren't interpreted in terms of other effects.
+
 ## Implementation
 The `class Monad m => Carrier m` is the underlying mechanism with which effects
 are interpreted.
@@ -395,18 +397,17 @@ In general, `eff` is very much under development; the `eff` of today will not be
 This makes it very difficult to actually compare the libraries.
 
 But never mind that; let's instead consider what `eff` sets out to achieve.
-`eff`'s mission statement is to have a simple, predictable yet satisfyingly
+`eff`'s mission statement is to have a simple, safe, predictable yet satisfyingly
 expressive interface while being very fast. This is in contrast to `in-other-words`,
-who focuses on expressibility.
+which prioritizes expressibility.
 
-This doesn't mean `eff` would be better than `in-other-words`, or worse; although they are both
+This doesn't mean `eff` would be better than `in-other-words`, or worse. Although they are both
 effect systems -- their interfaces and overarching purpose are very similar -- they serve
-different needs when it comes to the nitty gritty details.
+somewhat different needs on a deeper level.
 `in-other-words`'s worst issue is its complexity, and `eff` completely beats it in
 this regard.
-However, if `eff` keeps itself exclusively to its delimited continuations , then it could
-never model effects such as `async`/`await`.
-
+However, if `eff` keeps itself exclusively to its delimited continuations, then it could
+never represent the extent of effects that `in-other-words` can; like `async`/`await`.
 It would also take a lot for `eff` to have user-defined higher-order effects be as easy and
 flexible to interpret as with `in-other-words`. `in-other-words` uses tricks specific to
 it to make higher-order interpretation as easy as it is. This doesn't make it impossible for `eff`
@@ -416,7 +417,7 @@ to achieve the same thing; but it would require figuring out tricks of its own.
 due to its simplicity and speed. `in-other-words`, on the other hand, would be a
 tool for developers that need to use or represent effects that `eff` can't.
 
-But again, `eff` must reach that point, first; it still has a ways to go.
+But again; these comparisons are premature. `eff` must be finished first, and it still has a ways to go.
 
 ***
 <b name="f1">[1](#a1)</b> This is a overgeneralization; effect systems don't have to make use of monad transformers.
