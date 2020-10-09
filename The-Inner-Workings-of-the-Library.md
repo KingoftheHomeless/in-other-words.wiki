@@ -189,9 +189,9 @@ The two minimal methods of `Carrier` are as follows:
   You can make a `Union` through the function
   `inj :: Member e r => e m a -> Union r m a`,
   so what this means is that if an effect `e` is a member of `Prims m`,
-  then you're able to handle it by convertng `e m a` to `Union (Prims m) m a`,
-  and then pass it into `algPrims`.
-  Note that if any monad transformer `t` want to lift the carrier `m`, then it also needs to
+  then you're able to handle it by converting `e m a` to `Union (Prims m) m a`,
+  and then passing that `Union` into `algPrims`.  
+  Note that if any monad transformer `t` wants to lift the carrier `m`, then it also needs to
   implement `Union (Prims m) (t m) a -> t m a`, given only `m`'s `algPrims`. This is
   why specialized lifting is needed for primitive effects.
 
@@ -326,8 +326,7 @@ separating the uses of the incompatible effects using
 [split interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#split-interpretation)
 -- but it can be difficult to figure which of these potential solutions can be used, how they may be used, and whether or not it incurs some unwanted side-effect (for example, switching the order of interpreters could change the behaviour of your program).
 
-The complexity and error messages issue is partially addressed by extensive documentation together with this
-wiki, but it can't be properly addressed without a much more powerful API for
+This issue is partially addressed by extensive documentation and this wiki, but it can't be properly addressed without a much more powerful API for
 custom error messages.
 
 The second issue is using interpreters inside of application code.
@@ -347,7 +346,7 @@ code: there is no system for abstract effect handlers which application code
 may make use of and whose implementation can be decided later down the line.
 
 Although this issue does present a problem, it has a very nice workaround
-in the form of [_split interpretation_](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#split-interpretation) which helps significantly.
+in the form of [_split interpretation_](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-Topics#split-interpretation), which helps significantly.
 However, the issue still merits further investigation to see if there's something more that can be done about it; split interpretation isn't perfect.
 A system for abstract effect handlers was actually developed together
 with the rest of the library, but was ultimately not included due to its
@@ -360,24 +359,10 @@ interpreters that emit threading constraints without those threading constraints
 rejecting some primitive effect later down the road.
 
 # Carrier Class vs. Free Monad
-Like `fused-effects`, and unlike `polysemy` and `freer-simple`, `in-other-words`'
-central mechanism is a class of effect carriers rather than a free monad.
-Unlike `fused-effects`, that choice was not motivated by performance concerns --
-rather, it's because the ability to place additional constraints on the carrier
-is very valuable for certain interpreters.
+Like `fused-effects`, and unlike `polysemy` and `freer-simple`, `in-other-words`'s central mechanism is a class of effect carriers rather than a free monad. Unlike `fused-effects`, that choice was not motivated by performance concerns -- rather, it's because the ability to place additional constraints on the carrier is very valuable for certain interpreters.
 
-For example, `Control.Effect.BaseControl`'s `baseControlToFinal` makes use of a
-`MonadBaseControl` constraint in order to interpret the `BaseControl` effect.
-That wouldn't be possible if we were working strictly with a free monad.
-Instead, `BaseControl` would have to be interpreted at the very end together
-with `runM`; but since `BaseControl` is a primitive effect, its interpretation
-would have to be separate from `runM` so it doesn't cause issues when it's not
-needed, so you'd have `runM` and `runMBaseControl`. You'd need to do the same
-thing with every primitive effect that could somehow rely on the final monad,c
-so you'd also have `runMUnlift`, `runMRegional`, `runMFix` etc. together with
-combinations thereof! It'd be a horrible mess. Having access to the underlying
-monad so we may place constraints on it fixes all that. In addition, [split interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation) wouldn't be nearly as powerful without access to the
-carrier monad.
+For example, `Control.Effect.BaseControl`'s `baseControlToFinal` makes use of a `MonadBaseControl` constraint in order to interpret the `BaseControl` effect. That wouldn't be possible if we were working strictly with a free monad. Instead, `BaseControl` would have to be interpreted at the very end together with `runM`; but since `BaseControl` is a primitive effect, its interpretation would have to be separate from `runM` so it doesn't cause issues when it's not needed, so you'd have `runM` and `runMBaseControl`. You'd need to do the same
+thing with every primitive effect that could somehow rely on the final monad, so you'd also have `runMUnlift`, `runMRegional`, `runMFix` etc. together with combinations thereof! It'd be a horrible mess. Having access to the underlying monad so we may place constraints on it fixes all that. In addition, [split interpretation](https://github.com/KingoftheHomeless/in-other-words/wiki/Advanced-topics#split-interpretation) wouldn't be nearly as powerful without access to the carrier monad.
 
 Ultimately, this is the really the only reason why a free monad wasn't used; but it's a very, very good reason.
 There are other problems with trying to use a free monad, but these are all solvable (although sometimes not cleanly).
