@@ -342,7 +342,7 @@ To clarify how primitive effects work, consider the interpreter
 ```haskell
 bracketToIO :: (Carrier m, MonadMask m)
             => BracketToIOC m a
-            -> m (Either e a)
+            -> m a
 ```
 which interprets the `Bracket` effect. What this _actually means_ is that `BracketToIOC` adds upon the derived effects of `m` -- `Derivs m` -- with that effect:
 ```haskell
@@ -397,7 +397,7 @@ type ErrorAsExcC e = CompositionC
   ]
 
 -- Derivs (ErrorAsExcC e m) = Catch e ': Throw e ': Derivs m
--- Prims (ErrorAsExcC e m)  = Prims m
+-- Prims  (ErrorAsExcC e m) = Prims m
 runErrorAsExc :: ( Exception e
                  , C.MonadCatch m
                  , Threaders '[ReaderThreads] m p
@@ -423,7 +423,7 @@ type ErrorAsExcC e = CompositionC
   ]
 
 -- Derivs (ErrorAsExcC e m) = Catch e ': Throw e ': Derivs m
--- Prims (ErrorAsExcC e m)  = Catch e ': Prims m
+-- Prims  (ErrorAsExcC e m) = Catch e ': Prims m
 runErrorAsExc :: ( Exception e
                  , C.MonadCatch m
                  , Threaders '[ReaderThreads] m p
@@ -478,7 +478,7 @@ type ErrorAsExcC e = CompositionC
   ]
 
 -- Derivs (ErrorAsExcC e m) = Catch e ': Throw e ': Derivs m
--- Prims (ErrorAsExcC e m)  = Optional ((->) e) ': Prims m
+-- Prims  (ErrorAsExcC e m) = Optional ((->) e) ': Prims m
 runErrorAsExc :: ( Exception e
                  , C.MonadCatch m
                  , Threaders '[ReaderThreads] m p
