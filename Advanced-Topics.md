@@ -795,7 +795,7 @@ Split interpretation can be used to solve both the problems of incompatible effe
 
 ```haskell
 data DoLocalNonDetStuff m a where
-  DoLocalNonDetStuff :: String -> m [Int]
+  DoLocalNonDetStuff :: String -> DoLocalNonDetStuff m [Int]
 
 doLocalNonDetStuff :: Eff DoLocalNonDetStuff m => String -> m [Int]
 doLocalNonDetStuff str = send (DoLocalNonDetStuff str)
