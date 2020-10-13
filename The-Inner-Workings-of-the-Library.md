@@ -195,7 +195,7 @@ The two minimal methods of `Carrier` are as follows:
   implement `Union (Prims m) (t m) a -> t m a`, given only `m`'s `algPrims`. This is
   why specialized lifting is needed for primitive effects.
 
-  The type of effect handlers over a union like `algPrims` have an associated type synonym called `Algebra`:
+  The type of effect handlers over a union like `algPrims` has an associated type synonym called `Algebra`:
   ```haskell
   type Algebra r m = forall x. Union r m x -> m x
 
