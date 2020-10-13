@@ -211,7 +211,7 @@ The two minimal methods of `Carrier` are as follows:
   `reformulate` describes how the derived effects are formulated in terms of the
 primitive effects: given *any* monad `z` such that `z` lifts `m` (which is what
 `forall x. m x -> z x` corresponds to), and a `z`-based handler over the primitive
-effects of `z`, then `reformulate` gives a `z`-based handler over the derived effects.
+effects of `m`, then `reformulate` gives a `z`-based handler over the derived effects.
 
   The type of `reformulate` has an associated type synonym called `Reformulation`:
   ```haskell
