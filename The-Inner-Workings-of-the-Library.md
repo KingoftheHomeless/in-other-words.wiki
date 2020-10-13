@@ -139,7 +139,7 @@ their handlers both aren't expressed in terms of other effects,
 and can't be lifted generically using `lift`. Such handlers
 need to be lifted on a transformer-by-transformer basis.
 
-Derived effects, however, are effects --- first- or higher-order --
+Derived effects, however, are effects -- first- or higher-order --
 that are interpreted such that the handler is described wholly in terms
 of first-order operations, and/or _actions of other effects_.
 Such handlers _can_ be lifted generically, since they only use operations
@@ -185,7 +185,7 @@ The two minimal methods of `Carrier` are as follows:
 * ```haskell
   algPrims :: Union (Prims m) m a -> m a
   ```
-  This is a handler over the union of `m`:s primitive effects.
+  This is a handler over the union of `m`'s primitive effects.
   You can make a `Union` through the function
   `inj :: Member e r => e m a -> Union r m a`,
   so what this means is that if an effect `e` is a member of `Prims m`,
@@ -204,9 +204,9 @@ The two minimal methods of `Carrier` are as follows:
 
 * ```haskell
   reformulate :: Monad z
-            => (forall x. m x -> z x)
-            -> (forall x. Union (Prims m) z x -> z x)
-            -> Union (Derivs m) z a -> z a
+              => (forall x. m x -> z x)
+              -> (forall x. Union (Prims m) z x -> z x)
+              -> Union (Derivs m) z a -> z a
   ```
   `reformulate` describes how the derived effects are formulated in terms of the
 primitive effects: given *any* monad `z` such that `z` lifts `m` (which is what
@@ -277,7 +277,7 @@ representationally unique monad transformer.
 
 This forms the basis of *threading constraints*, which are emitted by various
 interpreters within the library. These are constraints that the underlying monad transformer
-that the interpreter makes use of is able to thread all the primitive effects currently
+an interpreter makes use of is able to thread all the primitive effects currently
 in use.
 
 ### The implementation of `Union`:
