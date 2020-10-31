@@ -896,7 +896,7 @@ data Zippy :: Effect where
 ```
 and still be able to create the action:
 ```haskell
-zippy :: (Eff Zippy m, MonadZip m) => m a -> m a -> m (a, b)
+zippy :: (Eff Zippy m, MonadZip m) => m a -> m b -> m (a, b)
 zippy ma mb = send (Zippy ma mb)
 ```
 Interpreters of `Zippy` will then have to `coerce` the provided arguments in order to transform them to
@@ -1057,13 +1057,13 @@ If we were simply dealing with a newtype of `m`, we could set `algPrims = coerce
 
 This is gone about by defining `ThreadsEff` instances for the relevant monad transformer and each relevant effect. So in order to lift `algPrims`, we need to establish that `ThreadsEff` instances exist for the relevant monad transformer for each effect of `Prims m`. `Threads` does just that, and provides:
 ```haskell
-threads :: (Threads t p, Monad m)
-        => Algebra p m
-        -> Algebra p (t m)
+thread :: (Threads t p, Monad m)
+       => Algebra p m
+       -> Algebra p (t m)
 ```
 The "relevant monad transformer" in this case is `ChurchExceptT`. So if we add the `Threads (ChurchExceptT e) (Prims m)` constraint to our instance, we gain access to
 ```haskell
-threads :: Algebra (Prims m) m -> Algebra (Prims m) (ChurchExceptT e m)
+thread :: Algebra (Prims m) m -> Algebra (Prims m) (ChurchExceptT e m)
 ```
 to which we can provide `algPrims @m` to get
 ```haskell
