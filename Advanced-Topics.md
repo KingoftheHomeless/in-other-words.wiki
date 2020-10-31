@@ -415,7 +415,7 @@ runErrorAsExc =
 This doesn't work. That is because the environment inside `interpretSimple` doesn't work on `m`, it works on _any carrier `z` that
 shares the same effects as `m`_, and also lifts `m`. This is enough to implement `throw`, but not `catch`.
 
-One solution is to interpret `Catch` here as a primitive effect using `interpretPrimSimple` (or `interpretPrim`, or `interpretPrimViaHandler), which allows you to operate on `m` directly:
+One solution is to interpret `Catch` here as a primitive effect using `interpretPrimSimple` (or `interpretPrim`, or `interpretPrimViaHandler`), which allows you to operate on `m` directly:
 ```haskell
 type ErrorAsExcC e = CompositionC
  '[ InterpretPrimSimpleC (Catch e)
