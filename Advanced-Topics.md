@@ -717,7 +717,7 @@ doBracketStuffToIO :: (Carrier m, MonadMask m) => SimpleInterpreterFor DoBracket
 doBracketStuffToIO = interpretSimple $ \case
   DoBracketStuff str -> liftBase $ bracketToIO $ doBracketStuffImplementation str
 ```
-Note that this does place a `MonadMask` constraint, like `bracketToIO`, but since it no longer imposes `Bracket` as a primitive effect you can simply run this after any interpreter whose carrier which can't lift `MonadMask`.
+Note that this does place a `MonadMask` constraint, like `bracketToIO`, but since it no longer imposes `Bracket` as a primitive effect you can simply run this after any interpreter whose carrier can't lift `MonadMask`.
 
 ## Abstract effect interpretation
 One of the largest issues with `in-other-words` is the problematic nature of using interpreters that emit threading constraints inside of application code. Fortunately, split interpretation makes this much less of an issue than it could be.
@@ -802,7 +802,7 @@ doLocalNonDetStuff str = send (DoLocalNonDetStuff str)
 
 doLocalNonDetStuffImplementation
   :: Effs [Ask GlobalConfig, NonDet] m
-  => m Int
+  => String -> m Int
 
 mainProgram :: Effs
                 '[ Ask GlobalConfig
