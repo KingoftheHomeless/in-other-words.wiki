@@ -383,7 +383,7 @@ Let's take an example. Let's assume `ErrorIO` doesn't exist, and you want to imp
 ```haskell
 import qualified Control.Monad.Catch as C
 
-runErrorAsExc :: (Exception e, C.MonadCatch m) => ErrorAsExcC e m a -> m a
+runErrorAsExc :: (Exception e, Carrier m, C.MonadCatch m) => ErrorAsExcC e m a -> m a
 ```
 Which interprets both `Throw e` and `Catch e` by simply using `e` as an IO exception and
 using the methods of `MonadCatch` in order to `throw` and `catch` it.
@@ -399,6 +399,7 @@ type ErrorAsExcC e = CompositionC
 -- Derivs (ErrorAsExcC e m) = Catch e ': Throw e ': Derivs m
 -- Prims  (ErrorAsExcC e m) = Prims m
 runErrorAsExc :: ( Exception e
+                 , Carrier m
                  , C.MonadCatch m
                  , Threaders '[ReaderThreads] m p
                  )
@@ -425,6 +426,7 @@ type ErrorAsExcC e = CompositionC
 -- Derivs (ErrorAsExcC e m) = Catch e ': Throw e ': Derivs m
 -- Prims  (ErrorAsExcC e m) = Catch e ': Prims m
 runErrorAsExc :: ( Exception e
+                 , Carrier m
                  , C.MonadCatch m
                  , Threaders '[ReaderThreads] m p
                  )
@@ -480,6 +482,7 @@ type ErrorAsExcC e = CompositionC
 -- Derivs (ErrorAsExcC e m) = Catch e ': Throw e ': Derivs m
 -- Prims  (ErrorAsExcC e m) = Optional ((->) e) ': Prims m
 runErrorAsExc :: ( Exception e
+                 , Carrier m
                  , C.MonadCatch m
                  , Threaders '[ReaderThreads] m p
                  )
@@ -513,7 +516,12 @@ type ErrorAsExcC e m = CompositionC
   , HoistOptionC
   ]
 
-runErrorAsExc :: (Exception e, C.MonadCatch m) => ErrorAsExcC e m m a -> m a
+runErrorAsExc :: ( Exception e
+                 , Carrier m
+                 , C.MonadCatch m
+                 , Threaders '[ReaderThreads] m p
+                 )
+              => ErrorAsExcC e m m a -> m a
 runErrorAsExc =
     runHoistOption
   . interpretSimple (\case
